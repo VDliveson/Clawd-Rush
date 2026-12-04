@@ -24,6 +24,24 @@ supabase functions deploy leaderboard --project-ref erybygydgzvmfsquoiak --no-ve
 
 Run the deploy from the `clawd-jump` folder. `supabase login` opens your browser. `--no-verify-jwt` lets the game call the function without an API key.
 
+## Upgrading to player ids (name changes)
+
+Builds from this one on send a private per-device id with each score, so the board keeps one row per player and a new name replaces the old one. Do these in order: the new function fails to save until the column exists.
+
+1. In **SQL Editor**, run:
+
+   ```sql
+   alter table public.scores add column if not exists player uuid unique;
+   ```
+
+2. Optional: clear the board, so rows posted by older builds (which have no id) don't stay next to the new ones. This permanently deletes every score:
+
+   ```sql
+   truncate table public.scores restart identity;
+   ```
+
+3. Deploy the function again (step 2 above).
+
 ## 3. Check it
 
 ```bash
@@ -36,6 +54,6 @@ The game's URL is the `LEADERBOARD` constant in `clawd-3d.html`. Set it to `''` 
 
 ## Notes
 
-- **What's sent:** the nickname the player types, their best score and the app version. Nothing else.
+- **What's sent:** the nickname the player types, their best score, the app version and a random id the game makes on each device (never shown on the board). Nothing else.
 - **What's public:** anyone with the URL can read the top 20 and post a score.
 - **Not built in:** there is no anti-cheat and no rate limit (see the `ponytail:` note in `functions/leaderboard/index.ts`).

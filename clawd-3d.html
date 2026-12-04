@@ -155,7 +155,7 @@
   .lb-list li.me { background: rgba(221, 119, 91, 0.25); }
   .lb-list li.msg { color: var(--muted); counter-increment: none; } .lb-list li.msg::before { content: none; }
   #ask-name { width: 100%; margin: 18px 0 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); color: var(--text); font: 700 16px var(--ui); } /* 16px: smaller makes iOS zoom the page on focus */
-  .who { margin-top: 12px; font: 600 12px var(--mono); letter-spacing: 0.1em; color: var(--muted); } .who b { color: var(--clawd2); } .who:empty { display: none; }
+  .who { margin-top: 12px; font: 600 12px var(--mono); letter-spacing: 0.1em; color: var(--muted); } .who b { color: var(--clawd2); } .who .link { margin-left: 8px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; cursor: pointer; } .who .link:hover { color: var(--text); }
   .row-stats .ver { color: var(--muted); font-weight: 600; }
   .ach { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); opacity: 0.5; }
   .ach.got { opacity: 1; background: rgba(221, 119, 91, 0.18); }
@@ -229,7 +229,7 @@
       <div class="kicker">A CLAWD ADVENTURE</div>
       <div class="logo">CLAUDE<br> RUSH</div>
       <p class="tag">Five worlds, one tiny runner. Jump, slide and chain tokens for big multipliers.</p>
-      <div class="who" id="menu-name"></div>
+      <div class="who" id="menu-who">PLAYER <b id="menu-name"></b> <button class="link" data-act="rename">CHANGE</button></div>
       <div class="btns">
         <button class="btn primary" data-act="play">PLAY <kbd>Space</kbd></button>
         <div class="btn-row"><button class="btn" data-act="wardrobe">WARDROBE</button><button class="btn" data-act="story">STORY <span>▶</span></button></div>
@@ -256,9 +256,9 @@
   <section class="screen dim" id="name-ask">
     <div class="panel">
       <h2>PICK A NAME</h2>
-      <p class="tag">It goes on the leaderboard next to your best score. You can't change it later.</p>
+      <p class="tag">It goes on the leaderboard next to your best score. You can change it later from the main menu.</p>
       <input type="text" id="ask-name" maxlength="16" placeholder="Nickname" autocomplete="off" spellcheck="false">
-      <div class="btns"><button class="btn primary" data-act="name-ok">LET'S GO</button></div>
+      <div class="btns"><button class="btn primary" data-act="name-ok">LET'S GO</button><button class="btn" data-act="back" id="ask-back" style="display: none">BACK</button></div>
     </div>
   </section>
   <section class="screen dim" id="pause">
@@ -390,7 +390,7 @@ const store = {
 };
 const VERSION = '1.0.0'; // bumped by release.sh; also stamped into the Mac and iOS apps
 const LEADERBOARD = 'https://erybygydgzvmfsquoiak.supabase.co/functions/v1/leaderboard'; // Supabase Edge Function in supabase/functions/leaderboard; '' turns online scores off
-const BOARD = 1; // bump after clearing the scores table, so every device reposts its best on its next game over
+const BOARD = 2; // bump after clearing the scores table, so every device reposts its best on its next game over
 const settings = Object.assign({ name: '', postedBest: 0, board: 0, cam: 1, view: window.webkit?.messageHandlers?.orientation ? 1 : 0, hat: 'none', extra: 'none', face: 'none', facePixel: false, quality: 'auto', weather: 'auto', music: 0.6, sfx: 0.8, shake: 1, fps: false, muted: false }, store.get('clawdRushSettings', {}));
 const saveSettings = () => store.set('clawdRushSettings', settings);
 const achieved = store.get('clawdRushAch', {});
@@ -2333,8 +2333,8 @@ function checkAch() { for (const a of ACH) if (!achieved[a.id] && a.test?.()) un
 function showMenu() {
   $('menu-best').textContent = best; $('menu-runs').textContent = stats.runs;
   $('ach-count').textContent = `${Object.keys(achieved).length}/${ACH.length}`;
-  $('menu-name').replaceChildren(...(settings.name ? ['PLAYER ', Object.assign(document.createElement('b'), { textContent: settings.name })] : []));
-  ui.show(LEADERBOARD && !settings.name ? 'name-ask' : 'menu'); // first launch: pick a name once; it can't be changed after
+  $('menu-name').textContent = settings.name; $('menu-who').style.display = settings.name ? '' : 'none';
+  ui.show(LEADERBOARD && !settings.name ? 'name-ask' : 'menu'); // first launch asks for a name; CHANGE on the menu renames
   snapAt = performance.now() + 500; // let the menu camera settle first
 }
 function toMenu() {
@@ -2360,15 +2360,14 @@ function showOver() {
 }
 // ---------- Online leaderboard ----------
 // Sends your best score once it beats what was last posted (so a run played offline or before you picked a name still counts later).
-async function postBest() {
+async function postBest(force) { // force: send even if this best was posted already (after a rename)
   const el = $('over-rank'); el.textContent = '';
-  if (!LEADERBOARD) return;
-  if (!settings.name) return;
+  if (!LEADERBOARD || !settings.name || best < 1) return;
   if (settings.board !== BOARD) settings.postedBest = 0; // the board was cleared since this device last posted: send its best again
-  if (best <= settings.postedBest) return;
+  if (!force && best <= settings.postedBest) return;
   el.textContent = 'Posting your best score…';
   try {
-    const r = await fetch(LEADERBOARD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: settings.name, score: best, version: VERSION }) });
+    const r = await fetch(LEADERBOARD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ player: settings.player, name: settings.name, score: best, version: VERSION }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
     settings.postedBest = best; settings.board = BOARD; saveSettings();
@@ -2431,7 +2430,8 @@ function renderAch() {
 const ACTIONS = {
   play: startRun, restart: startRun, resume, menu: toMenu, back: closePanel,
   settings: () => openPanel('settings'), achievements: () => openPanel('achievements'), leaders: () => openPanel('leaders'), wardrobe: () => openPanel('wardrobe'),
-  'name-ok': () => { const n = $('ask-name').value.trim(); if (!n) return $('ask-name').focus(); settings.name = n; settings.postedBest = 0; saveSettings(); showMenu(); },
+  'name-ok': () => { const n = $('ask-name').value.trim(); if (!n) return $('ask-name').focus(); settings.name = n; saveSettings(); postBest(true); showMenu(); }, // the board renames this player's row
+  rename: () => { $('ask-name').value = settings.name; $('ask-back').style.display = ''; openPanel('name-ask'); },
   story: () => startStory(), skip: () => endStory(),
 };
 document.addEventListener('mouseover', e => { const b = e.target.closest?.('.btn, .vcard, .wtile'); if (b && !b.contains(e.relatedTarget)) audio.hover(); });
@@ -2517,6 +2517,7 @@ function syncSettings() {
   $('set-quality').value = String(settings.quality); $('set-music').value = settings.music; $('set-sfx').value = settings.sfx;
   $('set-shake').value = settings.shake; $('set-fps').checked = settings.fps; updateRenderInfo();
 }
+if (!settings.player) { const h = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); settings.player = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; saveSettings(); } // private id: lets this device rename its own leaderboard row
 $('ask-name').addEventListener('keydown', e => { if (e.key === 'Enter') ACTIONS['name-ok'](); });
 $('menu-ver').textContent = 'v' + VERSION; $('set-ver').textContent = 'Claude Rush v' + VERSION;
 if (!LEADERBOARD) { $('lb-btn').remove(); $('lb-tab').remove(); }
