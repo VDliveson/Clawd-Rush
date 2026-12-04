@@ -61,9 +61,9 @@
   .popup { position: absolute; transform: translate(-50%, -50%); font: 800 15px var(--mono); color: #fff; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55); animation: rise 0.9s ease-out forwards; white-space: nowrap; }
   .popup.big { font: 900 22px var(--ui); letter-spacing: 0.08em; color: var(--gold); animation-duration: 1.3s; }
   @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); } 20% { opacity: 1; transform: translate(-50%, -70%) scale(1.12); } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
-  #toasts { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; pointer-events: none; }
+  #toasts { position: absolute; top: max(18px, calc(env(safe-area-inset-top) + 8px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); display: grid; gap: 8px; pointer-events: none; }
   .toast { display: flex; gap: 12px; align-items: center; padding: 9px 18px 9px 9px; background: var(--glass); border: 1px solid rgba(255, 209, 102, 0.55); border-radius: 14px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: toast 4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-  .toast i { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(135deg, #ffe08a, #e0a13a); color: #3a2400; font-style: normal; font-weight: 900; }
+  .toast i { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(135deg, #ffe08a, #e0a13a); color: #3a2400; font-style: normal; font-weight: 900; }
   .toast small { display: block; font-size: 10px; letter-spacing: 0.2em; color: var(--gold); }
   .toast b { font-size: 14px; }
   @keyframes toast { 0% { opacity: 0; transform: translateY(-20px) scale(0.95); } 9%, 86% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-12px); } }
