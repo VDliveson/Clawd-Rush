@@ -42,6 +42,20 @@ Builds from this one on send a private per-device id with each score, so the boa
 
 3. Deploy the function again (step 2 above).
 
+## Upgrading to device icons
+
+The board shows 📱 or 💻 next to each name. Do these in order: the new function can't read or save scores until the column exists.
+
+1. In **SQL Editor**, run:
+
+   ```sql
+   alter table public.scores add column if not exists device text check (device in ('phone', 'laptop'));
+   ```
+
+2. Deploy the function again (step 2 above).
+
+Existing rows get their icon the next time that device finishes a game.
+
 ## 3. Check it
 
 ```bash
@@ -54,6 +68,6 @@ The game's URL is the `LEADERBOARD` constant in `clawd-3d.html`. Set it to `''` 
 
 ## Notes
 
-- **What's sent:** the nickname the player types, their best score, the app version and a random id the game makes on each device (never shown on the board). Nothing else.
+- **What's sent:** the nickname the player types, their best score, the app version, whether it's a phone or a laptop, and a random id the game makes on each device (never shown on the board). Nothing else.
 - **What's public:** anyone with the URL can read the top 20 and post a score.
 - **Not built in:** there is no anti-cheat and no rate limit (see the `ponytail:` note in `functions/leaderboard/index.ts`).

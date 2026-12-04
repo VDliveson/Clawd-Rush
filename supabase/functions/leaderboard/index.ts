@@ -1,6 +1,6 @@
 // Claude Rush leaderboard, a Supabase Edge Function (free tier).
 //   GET  -> top 20 scores
-//   POST {player, name, score, version} -> one row per player (a private id the game makes per device):
+//   POST {player, name, score, version, device} -> one row per player (a private id the game makes per device):
 //        saves the score and the name, so posting again with a new name renames the row. Returns {rank}.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set by Supabase inside the function; no key or password ships with the game.
 // ponytail: scores are trusted from the client and there is no rate limit; add a per-IP limit (or signed runs) if it gets abused.
@@ -14,7 +14,7 @@ const db = (path: string, init: RequestInit = {}) =>
 // Best row per name, highest first: older builds add a row per new best, and rows from before player ids can't be merged.
 // ponytail: dedupes the top 200 rows only; a GROUP BY view if the table grows past that.
 const board = async () => {
-  const r = await db('scores?select=name,score,version,created_at&order=score.desc,created_at.asc&limit=200');
+  const r = await db('scores?select=name,score,version,device,created_at&order=score.desc,created_at.asc&limit=200');
   if (!r.ok) return null;
   const seen = new Set<string>();
   return (await r.json() as { name: string; score: number }[]).filter(x => !seen.has(x.name.toLowerCase()) && !!seen.add(x.name.toLowerCase()));
@@ -34,12 +34,13 @@ Deno.serve(async (req) => {
   const name = String(b?.name ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 16);
   const score = Number(b?.score);
   const version = String(b?.version ?? '').slice(0, 20);
+  const device = ['phone', 'laptop'].includes(b?.device) ? b.device : null; // shown as an icon; old builds send none
   const player = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(b?.player) ? b.player : null; // old builds send none
   if (!name || !Number.isInteger(score) || score < 1 || score > 1_000_000) return json({ error: 'bad name or score' }, 400);
 
   const ins = player
-    ? await db('scores?on_conflict=player', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ player, name, score, version }) })
-    : await db('scores', { method: 'POST', body: JSON.stringify({ name, score, version }) });
+    ? await db('scores?on_conflict=player', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ player, name, score, version, device }) })
+    : await db('scores', { method: 'POST', body: JSON.stringify({ name, score, version, device }) });
   if (!ins.ok) return json({ error: 'save failed' }, 502);
   const rank = ((await board()) ?? []).filter(x => x.score > score && x.name.toLowerCase() !== name.toLowerCase()).length + 1;
   return json({ rank });
