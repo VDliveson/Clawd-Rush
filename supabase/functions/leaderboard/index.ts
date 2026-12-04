@@ -11,14 +11,22 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 
 const db = (path: string, init: RequestInit = {}) =>
   fetch(`${DB}/${path}`, { ...init, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...init.headers } });
+// Best row per name, highest first: older builds add a row per new best, and rows from before player ids can't be merged.
+// ponytail: dedupes the top 200 rows only; a GROUP BY view if the table grows past that.
+const board = async () => {
+  const r = await db('scores?select=name,score,version,created_at&order=score.desc,created_at.asc&limit=200');
+  if (!r.ok) return null;
+  const seen = new Set<string>();
+  return (await r.json() as { name: string; score: number }[]).filter(x => !seen.has(x.name.toLowerCase()) && !!seen.add(x.name.toLowerCase()));
+};
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   if (req.method === 'GET') {
-    const r = await db('scores?select=name,score,version,created_at&order=score.desc,created_at.asc&limit=20');
-    return r.ok ? json(await r.json()) : json({ error: 'read failed' }, 502);
+    const rows = await board();
+    return rows ? json(rows.slice(0, 20)) : json({ error: 'read failed' }, 502);
   }
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
 
@@ -33,7 +41,6 @@ Deno.serve(async (req) => {
     ? await db('scores?on_conflict=player', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ player, name, score, version }) })
     : await db('scores', { method: 'POST', body: JSON.stringify({ name, score, version }) });
   if (!ins.ok) return json({ error: 'save failed' }, 502);
-  const higher = await db(`scores?select=id&score=gt.${score}`, { method: 'HEAD', headers: { Prefer: 'count=exact' } });
-  const rank = Number(higher.headers.get('content-range')?.split('/')[1] ?? 0) + 1; // "0-19/57" or "*/57"
+  const rank = ((await board()) ?? []).filter(x => x.score > score && x.name.toLowerCase() !== name.toLowerCase()).length + 1;
   return json({ rank });
 });
