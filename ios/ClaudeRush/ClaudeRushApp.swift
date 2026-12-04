@@ -6,6 +6,8 @@ import WebKit
 
 @main
 struct ClaudeRushApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             GameView()
@@ -20,6 +22,7 @@ struct GameView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(BundledFiles(), forURLScheme: "app") // ES modules won't load from file://, so serve the bundle from app://
+        config.userContentController.add(Orientation(), name: "orientation")
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         let web = WKWebView(frame: .zero, configuration: config)
@@ -33,6 +36,25 @@ struct GameView: UIViewRepresentable {
     }
 
     func updateUIView(_ web: WKWebView, context: Context) {}
+}
+
+/// iPhone orientation follows the camera view the game reports: side view = landscape only, chase / 1st person = portrait only.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : Orientation.allowed
+    }
+}
+
+final class Orientation: NSObject, WKScriptMessageHandler {
+    static var allowed: UIInterfaceOrientationMask = .landscape
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let want: UIInterfaceOrientationMask = message.body as? String == "portrait" ? .portrait : .landscape
+        guard want != Self.allowed, let scene = message.webView?.window?.windowScene else { return }
+        Self.allowed = want
+        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: want)) // turn the screen now, whichever way the phone is held
+    }
 }
 
 /// Serves files from the app bundle's game/ folder; anything outside it or missing is a 404.

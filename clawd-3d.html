@@ -91,7 +91,7 @@
   .tag { color: var(--muted); margin: 0; font-size: 15px; line-height: 1.5; }
   h2 { margin: 0 0 4px; font: 900 28px var(--ui); letter-spacing: 0.14em; }
   .btns { display: grid; gap: 10px; margin-top: 22px; }
-  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .btn { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--text); font: 800 14px var(--ui); letter-spacing: 0.14em; cursor: pointer; text-decoration: none; transition: background 0.2s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s; }
   .btn:hover, .btn:focus-visible { background: rgba(255, 255, 255, 0.14); transform: translateX(4px); outline: none; border-color: rgba(255, 255, 255, 0.32); }
   .btn.primary { background: linear-gradient(135deg, #ea8a6c, #c6553a); border-color: transparent; box-shadow: 0 12px 32px rgba(221, 119, 91, 0.45); font-size: 16px; padding: 17px 20px; }
@@ -167,6 +167,7 @@
   #loading .ld span { font: 600 12px var(--mono); color: var(--muted); letter-spacing: 0.16em; }
   @keyframes pulse { 50% { opacity: 0.45; } }
   @media (max-width: 720px) {
+    .btn-row.wide { grid-template-columns: 1fr; } /* long labels: stacked on narrow screens */
     .screen { padding: 9vh 16px; justify-content: center !important; align-items: flex-end; }
     .panel { padding: 22px; }
     #score { font-size: 34px; }
@@ -230,8 +231,7 @@
         <button class="btn primary" data-act="play">PLAY <kbd>Space</kbd></button>
         <div class="btn-row"><button class="btn" data-act="wardrobe">WARDROBE</button><button class="btn" data-act="story">STORY <span>▶</span></button></div>
         <button class="btn" data-act="settings">SETTINGS</button>
-        <button class="btn" data-act="achievements">ACHIEVEMENTS <span id="ach-count"></span></button>
-        <button class="btn" data-act="leaders" id="lb-btn">LEADERBOARD</button>
+        <div class="btn-row wide"><button class="btn" data-act="achievements">ACHIEVEMENTS <span id="ach-count"></span></button><button class="btn" data-act="leaders" id="lb-btn">LEADERBOARD</button></div>
         <a class="btn" href="index.html">HOME <kbd>Esc</kbd></a>
       </div>
       <div class="views-h">CAMERA VIEW <kbd>V</kbd></div>
@@ -2433,6 +2433,7 @@ const showCam = () => {
   $('set-view').value = String(settings.view); $('set-weather').value = settings.weather;
   document.querySelectorAll('.vcard').forEach(c => c.classList.toggle('on', +c.dataset.view === settings.view));
   $('cam-btn').style.display = settings.view === 2 ? 'none' : ''; // depth means nothing from Clawd's eyes
+  window.webkit?.messageHandlers?.orientation?.postMessage(settings.view === 0 ? 'landscape' : 'portrait'); // iOS app: side view is landscape-only, chase / 1st person portrait-only
 };
 // Menu snapshots: render the live scene from each view into its card (a demo obstacle ahead so you see how they face you).
 // Drawn into a 16:9 corner of the main canvas right before the real frame renders over it, so nothing flickers.
