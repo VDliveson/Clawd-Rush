@@ -1,0 +1,2877 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Claude Rush</title>
+<style>
+  :root {
+    --clawd: #DD775B; --clawd2: #ffb38f; --gold: #ffd166;
+    --glass: rgba(20, 15, 13, 0.5); --line: rgba(255, 255, 255, 0.14);
+    --text: #fff6ef; --muted: rgba(255, 246, 239, 0.62);
+    --ui: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f0c0a; color: var(--text); font-family: var(--ui); -webkit-user-select: none; user-select: none; }
+  #wrap { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgba(0, 0, 0, 0.4) 100%); }
+  #flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: #fff; }
+  .bars::before, .bars::after { content: ""; position: absolute; left: 0; right: 0; height: 8vh; background: #000; pointer-events: none; transition: transform 0.9s cubic-bezier(0.7, 0, 0.2, 1); }
+  .bars::before { top: 0; transform: translateY(-100%); }
+  .bars::after { bottom: 0; transform: translateY(100%); }
+  .bars.on::before, .bars.on::after { transform: none; }
+
+  /* HUD */
+  .hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+  .hud.on { opacity: 1; }
+  .hud-l, .hud-r { transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+  .hud:not(.on) .hud-l { transform: translateX(-30px); } .hud:not(.on) .hud-r { transform: translateX(30px); }
+  #danger { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 14vw 2vw rgba(190, 20, 20, 0.75); }
+  .hud-l { position: absolute; top: max(20px, env(safe-area-inset-top)); left: 24px; display: grid; gap: 10px; justify-items: start; }
+  .hud-r { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 24px; text-align: right; display: grid; justify-items: end; gap: 6px; }
+  .chip { font: 700 11px var(--ui); letter-spacing: 0.2em; text-transform: uppercase; padding: 7px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  #score { font: 800 46px/1 var(--mono); letter-spacing: 0.04em; text-shadow: 0 3px 16px rgba(0, 0, 0, 0.35); }
+  #hi { font: 600 12px var(--mono); color: var(--muted); letter-spacing: 0.14em; }
+  .mult { padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); font: 800 17px var(--mono); transition: background 0.3s; }
+  .mult.hot { background: linear-gradient(135deg, #f08f70, #c8553a); box-shadow: 0 6px 22px rgba(221, 119, 91, 0.5); }
+  .mult.pop { animation: pop 0.4s; }
+  @keyframes pop { 40% { transform: scale(1.4); } }
+  .gems { font: 800 22px var(--mono); display: flex; align-items: center; gap: 9px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  .gem-ico { width: 17px; height: 17px; background: #da7756; clip-path: polygon(99.6% 44.0%, 65.8% 43.7%, 90.0% 20.0%, 60.5% 36.6%, 69.6% 4.0%, 52.4% 33.2%, 44.0% 0.4%, 43.7% 34.2%, 20.0% 10.0%, 36.6% 39.5%, 4.0% 30.4%, 33.2% 47.6%, 0.4% 56.0%, 34.2% 56.3%, 10.0% 80.0%, 39.5% 63.4%, 30.4% 96.0%, 47.6% 66.8%, 56.0% 99.6%, 56.3% 65.8%, 80.0% 90.0%, 63.4% 60.5%, 96.0% 69.6%, 66.8% 52.4%); filter: drop-shadow(0 0 6px rgba(255, 150, 100, 0.9)); } /* token starburst */
+  .powers { position: absolute; left: 24px; bottom: max(26px, env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+  .pill { --p: 1; --c: #fff; display: none; padding: 8px 14px; border-radius: 999px; font: 800 12px var(--ui); letter-spacing: 0.14em; border: 1px solid var(--c);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--c) 45%, transparent) calc(var(--p) * 100%), rgba(20, 15, 13, 0.5) 0); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .pill.on { display: block; animation: pop 0.4s; }
+  #cam-btn { position: absolute; right: 80px; bottom: max(24px, env(safe-area-inset-bottom)); pointer-events: auto; height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--text); font: 800 12px var(--ui); letter-spacing: 0.14em; cursor: pointer; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  #cam-btn:hover { border-color: rgba(255,255,255,.35); }
+  #pause-btn { position: absolute; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass); color: var(--text); font: 800 13px var(--ui); cursor: pointer; }
+  .story-credit { position: absolute; right: 24px; bottom: 16px; font: 600 11px var(--ui); letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.5); opacity: 0; transition: opacity 0.6s; }
+  .story-credit.on { opacity: 1; }
+  .banner { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); text-align: center; opacity: 0; pointer-events: none; white-space: nowrap; }
+  .banner.show { animation: banner 3.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+  .banner small { display: block; font: 700 11px var(--ui); letter-spacing: 0.5em; color: var(--clawd2); margin-bottom: 8px; }
+  .banner b { font: 900 clamp(26px, 4.4vw, 54px) var(--ui); letter-spacing: 0.1em; text-shadow: 0 6px 40px rgba(0, 0, 0, 0.45); }
+  @keyframes banner { 0% { opacity: 0; transform: translate(-50%, 16px); letter-spacing: 0.3em; } 14%, 72% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -12px); } }
+  .hint { position: absolute; bottom: 17%; left: 50%; transform: translateX(-50%); padding: 10px 18px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); font: 700 13px var(--ui); letter-spacing: 0.12em; opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; }
+  .hint.on { opacity: 1; }
+  #popups { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .popup { position: absolute; transform: translate(-50%, -50%); font: 800 15px var(--mono); color: #fff; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55); animation: rise 0.9s ease-out forwards; white-space: nowrap; }
+  .popup.big { font: 900 22px var(--ui); letter-spacing: 0.08em; color: var(--gold); animation-duration: 1.3s; }
+  @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); } 20% { opacity: 1; transform: translate(-50%, -70%) scale(1.12); } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
+  #toasts { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; pointer-events: none; }
+  .toast { display: flex; gap: 12px; align-items: center; padding: 9px 18px 9px 9px; background: var(--glass); border: 1px solid rgba(255, 209, 102, 0.55); border-radius: 14px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: toast 4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+  .toast i { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(135deg, #ffe08a, #e0a13a); color: #3a2400; font-style: normal; font-weight: 900; }
+  .toast small { display: block; font-size: 10px; letter-spacing: 0.2em; color: var(--gold); }
+  .toast b { font-size: 14px; }
+  @keyframes toast { 0% { opacity: 0; transform: translateY(-20px) scale(0.95); } 9%, 86% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-12px); } }
+  #fps { position: absolute; left: 24px; bottom: 80px; font: 600 11px var(--mono); color: var(--muted); display: none; pointer-events: none; }
+
+  /* Screens */
+  .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 10vh 6vw; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.45s ease, visibility 0s linear 0.45s; }
+  .screen.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.45s ease; }
+  .screen.left { justify-content: flex-start; }
+  .screen.right { justify-content: flex-end; }
+  .screen.dim { background: rgba(10, 8, 7, 0.35); }
+  .panel { width: min(440px, 100%); max-height: 100%; overflow: auto; background: var(--glass); border: 1px solid var(--line); border-radius: 22px; padding: 30px; -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08); transform: translateY(18px) scale(0.97); opacity: 0; filter: blur(8px); transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s, filter 0.5s; }
+  .screen.on .panel { transform: none; opacity: 1; filter: none; transition-delay: 0.06s; }
+  .kicker { font: 700 11px var(--ui); letter-spacing: 0.45em; color: var(--clawd2); }
+  .logo { margin: 10px 0 8px; font: 900 clamp(46px, 6.4vw, 80px)/0.9 var(--ui); letter-spacing: 0.05em; background: linear-gradient(180deg, #fff 18%, #ffc6aa 58%, #e0704f); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 26px rgba(221, 119, 91, 0.55)); }
+  .logo { background-size: 100% 100%, 250% 100%; background-image: linear-gradient(180deg, #fff 18%, #ffc6aa 58%, #e0704f), linear-gradient(100deg, transparent 40%, rgba(255,255,255,.9) 50%, transparent 60%);
+    -webkit-background-clip: text; background-clip: text; animation: shine 5s ease-in-out infinite; }
+  @keyframes shine { 0%, 70% { background-position: 0 0, 150% 0; } 100% { background-position: 0 0, -100% 0; } }
+  .screen.on .btns > * { animation: slideIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .screen.on .btns > :nth-child(2) { animation-delay: 0.06s; } .screen.on .btns > :nth-child(3) { animation-delay: 0.12s; } .screen.on .btns > :nth-child(4) { animation-delay: 0.18s; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-18px); } }
+  .btn.primary { position: relative; overflow: hidden; }
+  .btn.primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); transform: translateX(-100%); animation: sweep 3.2s ease-in-out infinite 1s; }
+  @keyframes sweep { 0%, 60% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  .tag { color: var(--muted); margin: 0; font-size: 15px; line-height: 1.5; }
+  h2 { margin: 0 0 4px; font: 900 28px var(--ui); letter-spacing: 0.14em; }
+  .btns { display: grid; gap: 10px; margin-top: 22px; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--text); font: 800 14px var(--ui); letter-spacing: 0.14em; cursor: pointer; text-decoration: none; transition: background 0.2s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s; }
+  .btn:hover, .btn:focus-visible { background: rgba(255, 255, 255, 0.14); transform: translateX(4px); outline: none; border-color: rgba(255, 255, 255, 0.32); }
+  .btn.primary { background: linear-gradient(135deg, #ea8a6c, #c6553a); border-color: transparent; box-shadow: 0 12px 32px rgba(221, 119, 91, 0.45); font-size: 16px; padding: 17px 20px; }
+  .btn.primary:hover { transform: translateX(4px) scale(1.01); }
+  /* touch screens (phones, tablets, the iOS app): no keyboard, so hide key hints; the app also has no HOME page */
+  .controls.touch-only { display: none; }
+  @media (hover: none) and (pointer: coarse) { kbd, .controls:not(.touch-only) { display: none !important; } .controls.touch-only { display: flex; } }
+  html.ios-app a[href="index.html"] { display: none; }
+  kbd { font: 600 11px var(--mono); padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); color: var(--text); letter-spacing: 0; }
+  .views-h { margin-top: 20px; font: 700 11px var(--ui); letter-spacing: 0.2em; color: var(--muted); }
+  .views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .vcard { display: grid; padding: 0; overflow: hidden; border-radius: 12px; border: 2px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--muted); font: 800 10px var(--ui); letter-spacing: 0.14em; cursor: pointer; transition: border-color 0.2s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+  .vcard canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: rgba(0, 0, 0, 0.3); }
+  .vcard span { padding: 7px 0; }
+  .vcard:hover, .vcard:focus-visible { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.32); outline: none; }
+  .vcard.on { border-color: #ea8a6c; color: var(--text); box-shadow: 0 0 0 3px rgba(234, 138, 108, 0.25); }
+  .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 8px; }
+  .wtile { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 11px 6px 9px; border-radius: 12px; border: 2px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--muted); font: 800 10px var(--ui); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; transition: border-color 0.2s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+  .wtile i { display: block; width: 34px; height: 20px; border-radius: 5px; background: var(--sw); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.25); }
+  .wtile:hover, .wtile:focus-visible { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.32); outline: none; }
+  .wtile i.face { width: 34px; height: 34px; background: center / cover no-repeat var(--line); image-rendering: pixelated; }
+  .face-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .face-tools .btn { padding: 6px 12px; font-size: 11px; }
+  .tag.small { font-size: 12px; margin-top: 8px; }
+  .wtile.on { border-color: #ea8a6c; color: var(--text); box-shadow: 0 0 0 3px rgba(234, 138, 108, 0.25); }
+  #story { pointer-events: auto; cursor: pointer; }
+  .story-cap { position: absolute; left: 50%; bottom: calc(8vh + 7%); transform: translate(-50%, 10px); width: min(90vw, 760px); text-align: center; font: 800 clamp(18px, 2.6vw, 30px) var(--ui); letter-spacing: 0.04em; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7); opacity: 0; transition: opacity 0.5s, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+  .story-cap.on { opacity: 1; transform: translate(-50%, 0); }
+  .story-title { position: absolute; text-align: center; font: 900 clamp(48px, 9vw, 120px)/0.9 var(--ui); letter-spacing: 0.02em; color: #fff; text-shadow: 0 6px 40px rgba(221, 119, 91, 0.7); opacity: 0; transform: scale(1.15); transition: opacity 0.5s, transform 1.4s cubic-bezier(0.16, 1, 0.3, 1); }
+  .story-title small { display: block; margin-top: 16px; font: 700 clamp(12px, 1.4vw, 16px) var(--ui); letter-spacing: 0.4em; color: #f3c2ad; }
+  .story-title.on { opacity: 1; transform: none; }
+  .story-skip { position: absolute; right: 24px; top: calc(8vh + 16px); padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); color: var(--text); font: 800 11px var(--ui); letter-spacing: 0.14em; cursor: pointer; }
+  .row-stats { display: flex; justify-content: space-between; margin-top: 20px; font: 600 12px var(--mono); color: var(--muted); letter-spacing: 0.1em; }
+  .row-stats b { color: var(--text); }
+  .controls { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12px; color: var(--muted); }
+  .over-title { font: 900 30px var(--ui); letter-spacing: 0.16em; margin: 0; }
+  .over-title.best { color: var(--gold); text-shadow: 0 0 30px rgba(255, 209, 102, 0.5); }
+  .big-score { font: 800 68px/1 var(--mono); margin: 10px 0 18px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 10px 12px; text-align: left; }
+  .stat small { display: block; font-size: 10px; letter-spacing: 0.16em; color: var(--muted); margin-bottom: 2px; }
+  .stat b { font: 800 19px var(--mono); }
+  .new-ach { margin-top: 12px; display: grid; gap: 6px; }
+  .new-ach div { font-size: 13px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 209, 102, 0.14); border: 1px solid rgba(255, 209, 102, 0.35); text-align: left; }
+  .set-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 14px; }
+  .set-row input[type=range] { width: 160px; accent-color: var(--clawd); }
+  .set-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--clawd); }
+  select { background: rgba(255, 255, 255, 0.1); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font: 700 13px var(--ui); }
+  select option { color: #222; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 14px; line-height: 1.55; }
+  .ach-list { display: grid; gap: 8px; margin-top: 16px; text-align: left; }
+  .tabs { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
+  .tab { flex: 1; padding: 10px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 800 13px var(--ui); letter-spacing: 0.14em; cursor: pointer; }
+  .tab.on { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+  [data-pane]:not(.on) { display: none; }
+  .lb-list { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; max-height: 52vh; overflow: auto; counter-reset: lb; }
+  .lb-list li { display: flex; gap: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); font-weight: 700; counter-increment: lb; }
+  .lb-list li::before { content: counter(lb); width: 2ch; color: var(--muted); }
+  .lb-list li b { margin-left: auto; font-family: var(--mono); }
+  .lb-list li.me { background: rgba(221, 119, 91, 0.25); }
+  .lb-list li.msg { color: var(--muted); counter-increment: none; } .lb-list li.msg::before { content: none; }
+  .set-row input[type=text] { width: 180px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); color: var(--text); font: 700 14px var(--ui); }
+  .row-stats .ver { color: var(--muted); font-weight: 600; }
+  .ach { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); opacity: 0.5; }
+  .ach.got { opacity: 1; background: rgba(221, 119, 91, 0.18); }
+  .ach i { flex: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.1); font-style: normal; font-weight: 900; }
+  .ach.got i { background: linear-gradient(135deg, #ffe08a, #e0a13a); color: #3a2400; }
+  .ach b { display: block; font-size: 14px; }
+  .ach span { font-size: 12px; color: var(--muted); }
+  #loading { background: #0f0c0a; }
+  #loading .ld { text-align: center; }
+  #loading .ld b { display: block; font: 900 42px var(--ui); letter-spacing: 0.2em; color: var(--clawd); animation: pulse 1.4s ease-in-out infinite; }
+  #loading .ld span { font: 600 12px var(--mono); color: var(--muted); letter-spacing: 0.16em; }
+  @keyframes pulse { 50% { opacity: 0.45; } }
+  @media (max-width: 720px) {
+    .screen { padding: 9vh 16px; justify-content: center !important; align-items: flex-end; }
+    .panel { padding: 22px; }
+    #score { font-size: 34px; }
+  }
+  @media (max-height: 520px) { /* a phone held sideways: compact panels so every button fits without scrolling */
+    .screen { padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); align-items: center; }
+    .panel { width: min(560px, 100%); padding: 16px 22px; border-radius: 18px; }
+    .logo { font-size: 38px; margin: 4px 0; } .logo br { display: none; } .tag { display: none; }
+    .btns { margin-top: 12px; gap: 8px; } .btn { padding: 10px 16px; }
+    .over-title { font-size: 20px; } .big-score { font-size: 40px; margin: 4px 0 10px; }
+    .grid { grid-template-columns: repeat(4, 1fr); gap: 8px; } .stat { padding: 7px 10px; } .stat b { font-size: 16px; }
+    #over .btns { grid-template-columns: 1fr 1fr; } .views-h { margin-top: 12px; } .vcard canvas { display: none; }
+    .bars { display: none; } /* no cinematic bars here: every pixel is needed */
+  }
+  @media (prefers-reduced-motion: reduce) { .banner.show, .popup, .toast, .mult.pop { animation-duration: 0.01s; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js"
+} }
+</script>
+</head>
+<body>
+<div id="wrap">
+  <div class="vignette"></div>
+  <div id="flash"></div>
+<div id="danger"></div>
+  <div class="bars on" id="bars"></div>
+
+  <div class="hud" id="hud">
+    <div class="hud-l">
+      <div class="chip" id="biome-chip">Forest</div>
+      <div class="gems"><span class="gem-ico"></span><span id="gems">0</span></div>
+    </div>
+    <div class="hud-r">
+      <div id="score">00000</div>
+      <div id="hi">HI 00000</div>
+      <div class="mult" id="mult">×1</div>
+    </div>
+    <div class="powers">
+      <div class="pill" id="pw-shield" style="--c:#6bc4ff">SHIELD</div>
+      <div class="pill" id="pw-magnet" style="--c:#ff5d6c">MAGNET</div>
+      <div class="pill" id="pw-double" style="--c:#ffd166">2× SCORE</div>
+      <div class="pill" id="pw-bike" style="--c:#29e0ff">BIKE</div>
+    </div>
+    <button id="cam-btn" aria-label="Camera depth">CAM 1×</button>
+    <button id="pause-btn" aria-label="Pause">❚❚</button>
+  </div>
+  <div class="banner" id="banner"><small>NOW ENTERING</small><b id="banner-name"></b></div>
+  <div class="hint" id="hint"></div>
+  <div id="popups"></div>
+  <div id="toasts"></div>
+  <div id="fps"></div>
+
+  <section class="screen left" id="menu">
+    <div class="panel">
+      <div class="kicker">A CLAWD ADVENTURE</div>
+      <div class="logo">CLAUDE<br> RUSH</div>
+      <p class="tag">Five worlds, one tiny runner. Jump, slide and chain tokens for big multipliers.</p>
+      <div class="btns">
+        <button class="btn primary" data-act="play">PLAY <kbd>Space</kbd></button>
+        <div class="btn-row"><button class="btn" data-act="wardrobe">WARDROBE</button><button class="btn" data-act="story">STORY <span>▶</span></button></div>
+        <button class="btn" data-act="settings">SETTINGS</button>
+        <button class="btn" data-act="achievements">ACHIEVEMENTS <span id="ach-count"></span></button>
+        <button class="btn" data-act="leaders" id="lb-btn">LEADERBOARD</button>
+        <a class="btn" href="index.html">HOME <kbd>Esc</kbd></a>
+      </div>
+      <div class="views-h">CAMERA VIEW <kbd>V</kbd></div>
+      <div class="views" id="view-pick">
+        <button class="vcard" data-view="0"><canvas width="240" height="135"></canvas><span>SIDE</span></button>
+        <button class="vcard" data-view="1"><canvas width="240" height="135"></canvas><span>CHASE</span></button>
+        <button class="vcard" data-view="2"><canvas width="240" height="135"></canvas><span>1ST PERSON</span></button>
+      </div>
+      <div class="row-stats"><span>BEST <b id="menu-best">0</b></span><span>RUNS <b id="menu-runs">0</b></span><span class="ver" id="menu-ver"></span></div>
+      <div class="controls">
+        <span><kbd>Space</kbd>/<kbd>↑</kbd> jump (hold = higher)</span>
+        <span><kbd>↓</kbd> slide · fast-fall</span>
+        <span><kbd>P</kbd> pause</span><span><kbd>C</kbd> camera depth</span><span><kbd>V</kbd> view</span><span><kbd>M</kbd> mute</span>
+      </div>
+      <div class="controls touch-only"><span>Swipe up to jump (hold = higher)</span><span>Swipe down to slide</span></div>
+    </div>
+  </section>
+
+  <section class="screen dim" id="pause">
+    <div class="panel">
+      <h2>PAUSED</h2>
+      <p class="tag">Take a breath. Clawd will wait.</p>
+      <div class="btns">
+        <button class="btn primary" data-act="resume">RESUME <kbd>P</kbd></button>
+        <button class="btn" data-act="restart">RESTART</button>
+        <button class="btn" data-act="settings">SETTINGS</button>
+        <button class="btn" data-act="menu">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen right" id="over">
+    <div class="panel">
+      <p class="over-title" id="over-title">GAME OVER</p>
+      <div class="big-score" id="over-score">0</div>
+      <div class="grid">
+        <div class="stat"><small>DISTANCE</small><b id="st-dist">0 m</b></div>
+        <div class="stat"><small>TOKENS</small><b id="st-gems">0</b></div>
+        <div class="stat"><small>BEST MULTIPLIER</small><b id="st-mult">×1</b></div>
+        <div class="stat"><small>CLOSE CALLS</small><b id="st-close">0</b></div>
+      </div>
+      <div class="new-ach" id="over-ach"></div>
+      <p class="note" id="over-rank"></p>
+      <div class="btns">
+        <button class="btn primary" data-act="restart">RUN AGAIN <kbd>Space</kbd></button>
+        <button class="btn" data-act="menu">MAIN MENU <kbd>Esc</kbd></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen dim" id="settings">
+    <div class="panel">
+      <h2>SETTINGS</h2>
+      <div class="set-row"><span>Graphics quality</span>
+        <select id="set-quality"><option value="auto">Auto (adaptive)</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Ultra</option></select></div>
+      <div class="set-row"><span>Music</span><input type="range" id="set-music" min="0" max="1" step="0.05"></div>
+      <div class="set-row"><span>Sound effects</span><input type="range" id="set-sfx" min="0" max="1" step="0.05"></div>
+      <div class="set-row"><span>Camera depth <kbd>C</kbd></span>
+        <select id="set-cam"><option value="1">1× (close)</option><option value="2">2×</option><option value="3">3× (wide)</option></select></div>
+      <div class="set-row"><span>Camera view <kbd>V</kbd> <small>(main menu only)</small></span>
+        <select id="set-view"><option value="0">Side</option><option value="1">Chase</option><option value="2">First person</option></select></div>
+      <div class="set-row"><span>Weather</span>
+        <select id="set-weather"><option value="auto">Auto (changes per world)</option><option value="clear">Clear</option><option value="rain">Rain</option><option value="dust">Dust storm</option><option value="sparkle">Sparkles</option><option value="snow">Winter snow</option></select></div>
+      <div class="set-row"><span>Camera shake</span><input type="range" id="set-shake" min="0" max="1.5" step="0.1"></div>
+      <div class="set-row"><span>Show FPS</span><input type="checkbox" id="set-fps"></div>
+      <div class="set-row" id="name-row"><span>Leaderboard name</span><input type="text" id="set-name" maxlength="16" placeholder="Pick a nickname" autocomplete="off" spellcheck="false"></div>
+      <p class="note" id="render-info"></p>
+      <p class="note" id="set-ver"></p>
+      <div class="btns"><button class="btn primary" data-act="back">BACK <kbd>Esc</kbd></button></div>
+    </div>
+  </section>
+
+  <section class="screen left" id="wardrobe">
+    <div class="panel">
+      <h2>WARDROBE</h2>
+      <p class="tag">Dress Clawd up. He wears it into every world.</p>
+      <div class="views-h">HATS</div>
+      <div class="wgrid" id="w-hat"></div>
+      <div class="views-h">EXTRAS</div>
+      <div class="wgrid" id="w-extra"></div>
+      <div class="views-h">FACE</div>
+      <div class="wgrid" id="w-face"></div>
+      <div class="face-tools" id="face-tools" hidden>
+        <label>Zoom <input type="range" id="face-zoom" min="1" max="3" step="0.05" value="1.4"></label>
+        <label>Up / down <input type="range" id="face-y" min="0" max="1" step="0.02" value="0.3"></label>
+        <label><input type="checkbox" id="face-pixel"> Pixel style</label>
+        <button class="btn" id="face-del">DELETE PHOTO</button>
+      </div>
+      <input type="file" id="face-file" accept="image/*" hidden>
+      <p class="tag small">Upload or paste (⌘V) a photo. Your photo is processed and saved only on this device; it is never uploaded. Use only photos you have permission to use.</p>
+      <div class="btns"><button class="btn primary" data-act="back">DONE <kbd>Esc</kbd></button></div>
+    </div>
+  </section>
+  <section class="screen" id="story">
+    <div class="story-cap" id="story-cap"></div>
+    <div class="story-title" id="story-title">CLAUDE<br>RUSH<small>Run, Clawd. Run.</small></div>
+    <button class="story-skip" data-act="skip">SKIP <kbd>Esc</kbd></button>
+    <div class="story-credit" id="story-credit">Narration: AI-generated voice</div>
+  </section>
+  <section class="screen dim" id="achievements">
+    <div class="panel">
+      <div class="tabs" role="tablist"><button class="tab" role="tab" data-tab="ach">ACHIEVEMENTS</button><button class="tab" role="tab" data-tab="lb" id="lb-tab">LEADERBOARD</button></div>
+      <div class="ach-list" id="ach-list" data-pane="ach"></div>
+      <div data-pane="lb">
+        <ol class="lb-list" id="lb-list"></ol>
+        <p class="note">Top 20 best runs from every player. Only your nickname, score and app version are sent.</p>
+      </div>
+      <div class="btns"><button class="btn primary" data-act="back">BACK <kbd>Esc</kbd></button></div>
+    </div>
+  </section>
+
+  <section class="screen on" id="loading"><div class="ld"><b>CLAUDE RUSH</b><span id="loading-msg">COMPILING SHADERS…</span></div></section>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GameAudio } from './rush/audio.js';
+// Colour grade inside tone mapping (free: no extra render pass): ACES, a touch more saturation,
+// cool lifted shadows and warm highlights, so it reads as a graded game frame rather than stock Three.js
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    vec3 c = ACESFilmicToneMapping( color );
+    float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+    c = mix( vec3( l ), c, 1.14 );
+    c += vec3( -0.012, 0.004, 0.026 ) * ( 1.0 - l ) * ( 1.0 - l );
+    c *= mix( vec3( 1.0 ), vec3( 1.04, 1.0, 0.95 ), smoothstep( 0.3, 1.0, l ) );
+    return clamp( c, 0.0, 1.0 );
+  }`);
+// ponytail: no post-processing; GTAO drew a black block around Clawd and bloom cost ~90% of the frame rate.
+// Glow is done with additive sprites instead, which costs almost nothing.
+
+const $ = id => document.getElementById(id);
+if (location.protocol === 'app:') document.documentElement.classList.add('ios-app'); // running inside the iOS app (see ios/)
+const wrap = $('wrap');
+const V3 = THREE.Vector3, rand = Math.random, pick = a => a[Math.random() * a.length | 0];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const NB = 5; // number of worlds
+const mod4 = k => ((k % NB) + NB) % NB; // ponytail: name kept from the 4-world version
+
+// ---------- Saved data (high score keeps its old key so the home screen still shows it) ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const VERSION = '1.0.0'; // bumped by release.sh; also stamped into the Mac and iOS apps
+const LEADERBOARD = 'https://erybygydgzvmfsquoiak.supabase.co/functions/v1/leaderboard'; // Supabase Edge Function in supabase/functions/leaderboard; '' turns online scores off
+const settings = Object.assign({ name: '', postedBest: 0, cam: 1, view: 0, hat: 'none', extra: 'none', face: 'none', facePixel: false, quality: 'auto', weather: 'auto', music: 0.6, sfx: 0.8, shake: 1, fps: false, muted: false }, store.get('clawdRushSettings', {}));
+const saveSettings = () => store.set('clawdRushSettings', settings);
+const achieved = store.get('clawdRushAch', {});
+const stats = Object.assign({ runs: 0, recent: [] }, store.get('clawdRushStats', {}));
+let best = +store.get('clawd3dBest', 0) || 0;
+const audio = new GameAudio(settings);
+
+// --- Game logic: same rules and numbers as the 2D game (in its pixel units) ---
+const W = 800, GROUND = 200, STEP = 1000 / 60, S = 0.5, CPX = 6;
+const JUMP_V = 12, G_UP = 0.8, G_DOWN = 1.1, LAND = 6, BUFFER = 12, DUCK_BY = 20;
+const HOLD_G = 0.6, HOLD_FRAMES = 8, FLY_Y = 150; // FLY_Y: bike flight cruising height (px)              // holding jump keeps gravity lighter for 8 frames: tap = 90px hop, hold = ~103px
+const BUG_Y = 30, BUG_PX = 4, CACTUS_W = 6 * CPX, CACTUS_H = 9 * CPX;
+const WALK_A = [25, 20, 15, 15, 10, 10, 10], WALK_B = [10, 10, 10, 15, 15, 20, 25];
+const WALK_SEQ = [[0, 5], [1, 11.67], [2, 21.67], [3, 33.33], [4, 36.67], [5, 46.67], [6, 55],
+                  [5, 61.67], [4, 71.67], [3, 83.33], [2, 86.67], [1, 96.67], [0, 100]];
+const WALK_CYCLE = 22;
+const HAND_EXTRA_X = [0, -6, -12, -14, -8, -2, 0, 0, -4, -10, -16, -18];
+const SWAY_X = [0, 0, -5, -5, 0, 4, 4, 4, 0, 0, -5, -5];
+const LEFT_HAND_Y = [0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 4, 4];
+const FLAG_FRAME = 6, CONFETTI_DELAY = 5 * 7.5; // second burst trails the first by 5 x 125ms, as in the 2D game
+const AIR = 30;                                   // frames a tap jump spends in the air (15 up + ~13 down), used for fair spacing
+
+const U = 0.01, K = 0.02;           // U: Clawd SVG unit -> world, K: game pixel -> world
+const P = { x: 60, h: 85 * S, y: 0, vy: 0, air: false, landT: -1, buffer: 0, duck: false, duckT: 0, hold: false, holdT: 0, kx: 0, kv: 0 };
+const CX = P.x + 53.5 * S;          // Clawd's center in game px = world x 0
+const SPAWN_X = CX + 26 / K;        // obstacles appear 26 world units ahead, beyond the widest view, inside the fog
+const BIOME_LEN = 300;              // world units per biome (~35 s at starting speed)
+
+let crashT = 9, timeScale = 1, slowA = 0, slowHold = 0, sweepT = 0; // slowA: near-miss slow motion 0..1, sweepT: biome crane shot (s)
+let trauma = 0, overT = 0, obstacles = [], speed = 0, score = 0, frame = 0, scroll = 0, state = 'start', bursts = [], hitStop = 0, run = null, runId = 0;
+
+// ---------- Worlds ----------
+const BIOMES = [
+  { key: 'forest', name: 'Enchanted Orange Forest', ground: '#a5602f', track: '#7f5232', gloss: 0.04, amp: 1.7, fog: 0.015,
+    skyTop: '#5a86d6', skyHor: '#f6c38c', nightHor: '#2c2140', hemiG: '#a8653a', weather: ['clear', 'clear', 'rain', 'snow'],
+    obstacles: ['stump', 'log', 'bush', 'branch', 'bug'] },
+  { key: 'crystal', name: 'Glowing Crystal Valley', ground: '#55508a', track: '#3b3866', gloss: 0.42, amp: 2.5, fog: 0.02,
+    skyTop: '#33388f', skyHor: '#c6a7ff', nightHor: '#1b1442', hemiG: '#5d4c9c', weather: ['clear', 'sparkle', 'sparkle'],
+    obstacles: ['spike', 'spike2', 'tall', 'shard', 'bug'] },
+  { key: 'desert', name: 'Magic Desert', ground: '#dcbc8c', track: '#c29a68', gloss: 0.0, amp: 2.1, fog: 0.011,
+    skyTop: '#5f8fd6', skyHor: '#f1d6b4', nightHor: '#2b2238', hemiG: '#b98a5a', weather: ['clear', 'clear', 'dust'],
+    obstacles: ['cactus', 'cactus2', 'rock', 'bug', 'highbug'] },
+  { key: 'isles', name: 'Floating Isles', ground: '#77a85c', track: '#a09a8e', gloss: 0.06, amp: 1.3, fog: 0.009,
+    skyTop: '#4f95e6', skyHor: '#cfe8ff', nightHor: '#16233f', hemiG: '#5d8a4a', weather: ['clear', 'rain', 'clear', 'snow'],
+    obstacles: ['rock', 'pillar', 'log', 'bug', 'tall'] },
+  { key: 'rings', name: "Saturn's Rings", ground: '#c9c3b8', track: '#8d877e', gloss: 0.22, amp: 0.9, fog: 0.004, space: true, gravity: 0.82,
+    skyTop: '#03040c', skyHor: '#2b2442', nightHor: '#140f24', hemiG: '#8a8070', weather: ['clear', 'sparkle'],
+    obstacles: ['ice', 'ice2', 'beacon', 'roid', 'bug'] },
+];
+BIOMES.forEach((b, i) => { b.i = i; for (const k of ['ground', 'track', 'skyTop', 'skyHor', 'nightHor', 'hemiG']) b[k] = new THREE.Color(b[k]); });
+const biomeAt = sd => mod4(Math.floor(sd / BIOME_LEN));
+const OVERHEAD = new Set(['bug', 'shard', 'branch', 'roid']);
+// Low gravity on the rings: floatier jumps, so patterns there are spaced for the longer air time
+const gravAt = sd => BIOMES[biomeAt(sd)].gravity ?? 1;
+
+// Terrain height beside the track; the ground shader evaluates the same formula, so props sit exactly on the hills
+function hillH(sd, z) {
+  const k = Math.floor(sd / BIOME_LEN + 0.5), t = smooth(-6, 6, sd - k * BIOME_LEN);
+  const amp = BIOMES[mod4(k - 1)].amp * (1 - t) + BIOMES[mod4(k)].amp * t;
+  const side = z < 0 ? smooth(3.5, 14, -z) : smooth(3.5, 9, z) * 0.35;
+  let n = 0.55 + 0.45 * Math.sin(sd * 0.21 + z * 0.13) * Math.sin(sd * 0.093 - z * 0.17 + 1.3);
+  n += 0.25 * Math.sin(sd * 0.5 + z * 0.7) * Math.sin(sd * 0.31 - z * 0.43);
+  return amp * side * n;
+}
+
+// ---------- Renderer ----------
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  $('loading-msg').textContent = 'WEBGL 2 IS NOT AVAILABLE IN THIS BROWSER';
+  throw err;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.toneMapping = THREE.CustomToneMapping;
+wrap.prepend(renderer.domElement);
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 2, 0.1, 200);
+camera.layers.enable(1); // Clawd's body
+camera.position.set(-1.2, 1.4, 5.2);
+scene.fog = new THREE.Fog(0xeed8bb, 30, 95); // colour drives the patched height fog; near/far only for the few unpatched shaders
+
+// --- Camera rig: each state has a desired shot; the camera eases toward it, so switching
+// between menu, gameplay and game over is always a smooth dolly instead of a cut ---
+const camPos = camera.position.clone(), camLook = new V3(-1.5, 0.6, 0);
+const wantPos = new V3(), wantLook = new V3();
+let followY = 0, fov = 34;
+const CAM_DIST = [1, 1.2, 1.4]; // camera depth 1x / 2x / 3x as distance factors
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt); // frame-rate independent damping
+const wobble = (t, a, b) => Math.sin(t * a) * 0.6 + Math.sin(t * b + 1.7) * 0.4; // cheap smooth noise in -1..1
+
+// Play camera for each view; shared by the game and the menu's view snapshots. Returns the FOV.
+const VIEW_RATE = [2.5, 6, 16]; // follow stiffness: first person rides the jump exactly
+function viewPose(v, aspect, spd, cx, jy, fy, slide, fit, pos, look) {
+  const rush = Math.min(8, (spd - 7) * 1.1);
+  if (v === 1) { // chase: behind Clawd's back, Clawd in the lower third, his head below the road ahead
+    pos.set(cx - 4.2, 2.2 + jy * 0.45 - slide * 0.15, 0); look.set(cx + 8, 0.4 + jy * 0.3 - slide * 0.1, 0); return 52 + rush;
+  }
+  if (v === 2) { // first person: Clawd's eyes
+    pos.set(cx + 0.45, 0.7 + jy - slide * 0.35, 0); look.set(cx + 10, 0.45 + jy * 0.6 - slide * 0.3, 0); return 68 + rush;
+  }
+  // side: look ahead of Clawd, further as speed rises, so obstacles are on screen well before they arrive (less on narrow screens)
+  const lead = 5.4 * Math.min(1, aspect / 2) ** 0.8 + Math.min(2.5, (spd - 7) * 0.3);
+  look.set(lead, 0.55 + fy * 0.35 - slide * 0.06, 0); pos.set(lead + 0.3, 3.2 + fy * 0.25 - slide * 0.2, 10 * fit);
+  return 38 + Math.min(10, (spd - 7) * 1.4); // widens with speed: sense of rush + more road visible
+}
+function updateCamera(dt, t) {
+  const fit = Math.pow(Math.max(1, 1.9 / camera.aspect), 0.9); // pull back on narrow screens so the road ahead stays visible
+  const jy = -P.y * K;
+  followY += (jy - followY) * ease(6, dt); // follow the jump, softened so the horizon doesn't bounce
+  let rate = 2.5, wantFov;
+  if (state === 'play' || state === 'pause') {
+    wantFov = viewPose(settings.view, camera.aspect, speed, P.kx * K, jy, followY, P.duckT / 3, fit, wantPos, wantLook);
+    rate = VIEW_RATE[settings.view];
+    // camera depth 1x/2x/3x: pull back along the same view line; narrow the lens a little so Clawd doesn't vanish
+    const k = settings.view === 2 ? 1 : CAM_DIST[settings.cam - 1] ?? 1; // GTA-style near / mid / far: small steps
+    if (k > 1) {
+      wantPos.sub(wantLook).multiplyScalar(k).add(wantLook);
+      wantFov = 2 * Math.atan(Math.tan(wantFov * Math.PI / 360) / Math.pow(k, 0.4)) * 180 / Math.PI;
+    }
+    if (sweepT > 0 && settings.view !== 2) { const e = Math.sin(Math.PI * (1 - sweepT / 2.4)); wantPos.y += 1.6 * e; wantPos.z += 1.2 * e; wantFov += 8 * e; } // new biome: crane up to show it off
+    if (kingCam()) { // reveal: tight on Clawd, pulling back to show the giant behind him; victory: low and wide on the fallen giant
+      const cx = P.kx * K, u = kingT < K_REVEAL ? smooth(K_WARN, K_REVEAL - 20, kingT) : 1;
+      if (kingT < K_REVEAL) { wantPos.set(cx + 1.6 + u, 0.6 + u * 1.2, 3 + u * 8.5); wantLook.set(cx - 0.4 - u * 2.4, 0.7 + u * 1, 0); wantFov = 46; }
+      else { wantPos.set(cx + 2.4, 0.9, 6.5); wantLook.set(kingX * 0.5 - 0.5, 0.8, 0); wantFov = 44; }
+      rate = 5;
+    } else if (kingE > 0) {
+      if (settings.view === 0) { const sh = boss.ahead ? -1.2 : kingCast > 0 ? 0.4 : 3.6; wantLook.x -= sh * kingE; wantPos.x -= sh * kingE; wantPos.z += 3 * kingE; wantFov += 6 * kingE; } // widen so the giant fits at the left
+      else wantFov += 4 * kingE;
+    }
+    wantFov *= 1 - 0.14 * slowA; // near miss: lens punches in
+  } else if (state === 'over' && crashT < 1.9) {
+    // Crash cam: snap to a low 3D angle beside the impact, then orbit around Clawd in slow motion
+    const cx = P.kx * K, a = 0.25 + crashT * 0.95, r = 3.3 - crashT * 0.4;
+    wantLook.set(cx + 0.35, 0.42 + jy * 0.6, 0);
+    wantPos.set(cx + 0.6 + Math.sin(a) * r, 0.5 + crashT * 0.35, Math.cos(a) * r + 0.4);
+    wantFov = 30 + crashT * 2; rate = crashT < 0.15 ? 14 : 5;
+  } else if (state === 'story') {
+    const cx = P.kx * K;
+    if (storyT < 3) { // establishing: drift down onto Clawd guarding the glowing vault
+      const u = storyT / 3;
+      wantPos.set(cx - 1 + u * 2.2, 5 - u * 2.8, 12 - u * 5.5); wantLook.set(cx + 1.4, 0.6, 0); wantFov = 40;
+    } else if (storyT < CHASE) { // the heist: low and wide, the Rogue Clawds pour in from the right
+      const u = (storyT - 3) / (CHASE - 3);
+      wantPos.set(cx + 1.6 + u * 0.8, 1.0, 5.8 - u * 0.6); wantLook.set(cx + 3.6, 0.65, 0); wantFov = 46;
+    } else { // the chase: swing in behind him, the thieves ahead on the road
+      const u = Math.min(1, (storyT - CHASE) / 2);
+      wantPos.set(cx - 2.6 - u * 1.6, 1.4 + u * 0.8, 1.6 * (1 - u)); wantLook.set(cx + 8, 0.45, 0); wantFov = 48;
+    }
+    rate = 8;
+  } else if (state === 'over') {
+    // Slow push-in and orbit; Clawd sits left of the results panel
+    wantLook.set(1.25 + P.kx * K, 0.78 + jy * 0.5, 0);
+    wantPos.set(1.1 + Math.sin(t * 0.25) * 0.6, 1.5 + jy * 0.3, 4.8 * fit);
+    wantFov = 33; rate = 1.4;
+  } else {
+    // Menu: Clawd to the right of the menu panel, slow orbit
+    wantLook.set(-1.45, 0.62, 0);
+    wantPos.set(-1.1 + Math.sin(t * 0.3) * 0.9, 1.35, 5.3 * fit);
+    wantFov = 34; rate = 1.6;
+  }
+  sweepT = Math.max(0, sweepT - dt);
+  if (storyCut) { camPos.copy(wantPos); camLook.copy(wantLook); fov = wantFov; storyCut = false; } // cutscene: hard cut
+  camPos.lerp(wantPos, ease(rate, dt));
+  camLook.lerp(wantLook, ease(rate * 1.4, dt));
+  fov += (wantFov - fov) * ease(slowA > 0 ? 7 : 2, dt);
+
+  // Cinematic drift (slow handheld breathing) + trauma shake (squared so small hits stay subtle)
+  const shake = trauma * trauma * 0.12 * settings.shake, ts = t * 22;
+  camera.position.set(
+    camPos.x + wobble(t, 0.5, 0.31) * 0.08 + wobble(ts, 1.0, 1.3) * shake,
+    camPos.y + wobble(t, 0.37, 0.23) * 0.05 + wobble(ts, 1.1, 0.9) * shake,
+    camPos.z);
+  const dutch = state === 'over' ? 0.13 * Math.max(0, 1 - crashT / 1.9) : 0; // tilted frame during the crash
+  camera.up.set(wobble(t, 0.2, 0.13) * 0.006 + wobble(ts, 0.8, 1.2) * shake * 0.1 + dutch, 1, 0); // tiny roll
+  camera.lookAt(camLook.x + wobble(ts, 0.9, 1.4) * shake * 0.5, camLook.y + wobble(ts, 1.2, 0.7) * shake * 0.5, camLook.z);
+  trauma = Math.max(0, trauma - dt * 1.6);
+  camera.layers[settings.view === 2 && (state === 'play' || state === 'pause') && !kingCam() ? 'disable' : 'enable'](1);
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
+
+function canvasTexture(w, h, paint, repeatX = 1, repeatY = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  paint(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeatX, repeatY);
+  t.anisotropy = maxAniso; // keeps the ground sharp at grazing angles
+  return t;
+}
+
+// --- Lights: one directional light that is the sun by day and the moon by night, plus sky/ground ambient ---
+const hemi = new THREE.HemisphereLight(0xbfd6ff, 0xb98a5a, 0.9);
+const sun = new THREE.DirectionalLight(0xffe2bf, 3.2);
+sun.position.set(-6, 6.5, 5.5);
+scene.add(hemi, sun, sun.target);
+
+// ---------- Ray tracing inside Three's own lighting ----------
+// Every box near the track is uploaded each frame (center, half size, packed colour, glow).
+// Patched materials then, per pixel and against those exact boxes:
+//  * shadows: fire N rays at points on the sun's disc; the fraction blocked dims the sun (soft penumbras)
+//  * contact AO + one-bounce colour bleed: distance to each box darkens ambient and adds its colour
+//  * reflections (ground/track when glossy or wet): trace the mirrored view ray, shade the first box hit or the sky
+// Boxes the pixel's sun cone can't touch are rejected with one ray first, so most cost almost nothing.
+const RT_MAX = 64, RT_X0 = -10, RT_X1 = 30, RT_Z = 6;
+const RTU = {
+  uBoxC: { value: new Float32Array(RT_MAX * 4) }, uBoxH: { value: new Float32Array(RT_MAX * 4) }, uBoxN: { value: 0 },
+  uRtRays: { value: 8 }, uRtGI: { value: 1 }, uRtRefl: { value: 1 },
+  uSunDir: { value: new V3(-0.6, 0.6, 0.5).normalize() }, uSunCol: { value: new THREE.Color() },
+  uAmb: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
+  uFog: { value: new V3(0.014, 0.16, 0) }, uFogSun: { value: new THREE.Color() },
+  uSkyTop: { value: new THREE.Color() }, uSkyHor: { value: new THREE.Color() },
+  uRimCol: { value: new THREE.Color() }, uSelfLit: { value: 0 },
+  uTime: { value: 0 }, uWind: { value: 0.3 }, uScroll: { value: 0 }, uGlow: { value: 0.6 }, uWet: { value: 0 }, uSnow: { value: 0 },
+  uGroundC: { value: new Float32Array(NB * 3) }, uTrackC: { value: new Float32Array(NB * 3) },
+  uAmp: { value: new Float32Array(NB) }, uGloss: { value: new Float32Array(NB) }, uBiomeLen: { value: BIOME_LEN },
+};
+BIOMES.forEach((b, i) => {
+  b.ground.toArray(RTU.uGroundC.value, i * 3); b.track.toArray(RTU.uTrackC.value, i * 3);
+  RTU.uAmp.value[i] = b.amp; RTU.uGloss.value[i] = b.gloss;
+});
+
+const RT_VERT = `
+varying vec3 vRtPos;
+varying vec3 vRtNormal;
+uniform float uTime;
+uniform float uWind;
+uniform float uScroll;
+uniform float uAmp[${NB}];
+uniform float uBiomeLen;
+#ifdef RT_GROUND
+float hillH(vec2 w) { // same formula as hillH() in the game script
+  float k = floor(w.x / uBiomeLen + 0.5);
+  float t = smoothstep(-6.0, 6.0, w.x - k * uBiomeLen);
+  float amp = mix(uAmp[int(mod(k - 1.0, ${NB}.0))], uAmp[int(mod(k, ${NB}.0))], t);
+  float side = w.y < 0.0 ? smoothstep(3.5, 14.0, -w.y) : smoothstep(3.5, 9.0, w.y) * 0.35;
+  float n = 0.55 + 0.45 * sin(w.x * 0.21 + w.y * 0.13) * sin(w.x * 0.093 - w.y * 0.17 + 1.3);
+  n += 0.25 * sin(w.x * 0.5 + w.y * 0.7) * sin(w.x * 0.31 - w.y * 0.43);
+  return amp * side * n;
+}
+#endif
+`;
+const RT_FRAG = `
+#define RT_MAX ${RT_MAX}
+#define RT_MAX_RAYS 12
+#define RT_SUN_RADIUS 0.045
+uniform vec4 uBoxC[RT_MAX];
+uniform vec4 uBoxH[RT_MAX];
+uniform int uBoxN;
+uniform int uRtRays;
+uniform int uRtGI;
+uniform int uRtRefl;
+uniform vec3 uSunDir;
+uniform vec3 uSunCol;
+uniform vec3 uAmb;
+uniform vec3 uBounce;
+uniform vec3 uFog;
+uniform vec3 uFogSun;
+uniform vec3 uSkyTop;
+uniform vec3 uSkyHor;
+uniform float uTime;
+uniform float uScroll;
+uniform float uGlow;
+uniform float uWet, uSnow;
+uniform vec3 uRimCol;
+uniform float uSelfLit;
+uniform vec3 uGroundC[${NB}];
+uniform vec3 uTrackC[${NB}];
+uniform float uGloss[${NB}];
+uniform float uBiomeLen;
+varying vec3 vRtPos;
+varying vec3 vRtNormal;
+vec3 rtCol(float v) { return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0)) / 255.0; }
+float rtT(vec3 ro, vec3 rd, vec3 c, vec3 h) { // exact ray/box test (slab method): entry distance, or -1
+  vec3 m = 1.0 / rd, oc = ro - c, k = abs(m) * h;
+  vec3 t1 = -m * oc - k, t2 = -m * oc + k;
+  float tN = max(max(t1.x, t1.y), t1.z), tF = min(min(t2.x, t2.y), t2.z);
+  return (tN < tF && tN > 0.0) ? tN : -1.0;
+}
+bool rtHit(vec3 ro, vec3 rd, vec3 c, vec3 h) { return rtT(ro, rd, c, h) > 0.0; }
+float rtShadow(vec3 p, vec3 n) {
+  if (dot(n, uSunDir) <= 0.0) return 1.0; // facing away: the light is zero anyway
+  vec3 ro = p + n * 2e-3, st = normalize(cross(uSunDir, vec3(0, 1, 0))), sb = cross(st, uSunDir);
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  bool blocked[RT_MAX_RAYS];
+  for (int s = 0; s < RT_MAX_RAYS; s++) blocked[s] = false;
+  for (int i = 0; i < RT_MAX; i++) {
+    if (i >= uBoxN) break;
+    vec3 c = uBoxC[i].xyz, h = uBoxH[i].xyz;
+    // the sun cone is at most dist * radius wide here: if the fattened box misses, all rays miss
+    float reach = (length(c - ro) + length(h)) * RT_SUN_RADIUS;
+    if (!rtHit(ro, uSunDir, c, h + reach)) continue;
+    for (int s = 0; s < RT_MAX_RAYS; s++) {
+      if (s >= uRtRays) break;
+      if (blocked[s]) continue;
+      float fs = float(s) + jitter, a = fs * 2.39996, r = sqrt(fs / float(uRtRays)) * RT_SUN_RADIUS;
+      blocked[s] = rtHit(ro, normalize(uSunDir + (st * cos(a) + sb * sin(a)) * r), c, h);
+    }
+  }
+  float lit = 0.0;
+  for (int s = 0; s < RT_MAX_RAYS; s++) { if (s >= uRtRays) break; lit += blocked[s] ? 0.0 : 1.0; }
+  return lit / float(uRtRays);
+}
+float rtSdBox(vec3 p, vec3 h) { vec3 q = abs(p) - h; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0); }
+vec3 rtGI(vec3 p, vec3 n, out float ao) { // contact AO + one bounce of colour from nearby boxes (skips the surface's own box)
+  ao = 1.0;
+  vec3 b = vec3(0.0);
+  for (int i = 0; i < RT_MAX; i++) {
+    if (i >= uBoxN) break;
+    vec3 c = uBoxC[i].xyz, h = uBoxH[i].xyz;
+    float d = rtSdBox(p - c, h);
+    if (d > 0.002 && d < 1.5) {
+      ao *= 1.0 - 0.4 * exp(-d * 9.0);
+      vec3 L = normalize(clamp(p, c - h, c + h) - p + 1e-5);
+      b += rtCol(uBoxC[i].w) * (uBounce + uBoxH[i].w * 1.4) * exp(-d * 3.5) * max(dot(n, L), 0.0);
+    }
+  }
+  return b;
+}
+vec3 rtReflect(vec3 p, vec3 n, vec3 v) {
+  vec3 r = reflect(v, n), ro = p + n * 2e-3;
+  float best = 1e9; vec3 bc = vec3(0.0), bh = vec3(1.0); vec2 bw = vec2(0.0);
+  for (int i = 0; i < RT_MAX; i++) {
+    if (i >= uBoxN) break;
+    float t = rtT(ro, r, uBoxC[i].xyz, uBoxH[i].xyz);
+    if (t > 0.0 && t < best) { best = t; bc = uBoxC[i].xyz; bh = uBoxH[i].xyz; bw = vec2(uBoxC[i].w, uBoxH[i].w); }
+  }
+  if (best > 1e8) return mix(uSkyHor, uSkyTop, clamp(r.y * 1.5, 0.0, 1.0));
+  vec3 q = (ro + r * best - bc) / bh, aq = abs(q);
+  vec3 N = aq.x > aq.y && aq.x > aq.z ? vec3(sign(q.x), 0.0, 0.0) : aq.y > aq.z ? vec3(0.0, sign(q.y), 0.0) : vec3(0.0, 0.0, sign(q.z));
+  vec3 alb = rtCol(bw.x);
+  return alb * (uAmb + uSunCol * max(dot(N, uSunDir), 0.0) * 0.32) + alb * bw.y * uGlow * 1.5;
+}
+`;
+const DIR_LIGHT = 'getDirectionalLightInfo( directionalLight, directLight );';
+for (const [chunk, has] of [['lights_fragment_begin', DIR_LIGHT], ['project_vertex', 'mvPosition = instanceMatrix * mvPosition;']])
+  if (!THREE.ShaderChunk[chunk].includes(has)) throw new Error(`three.js ${chunk} chunk changed; ray-tracing patch needs updating`);
+
+// flags: rt (shadows + GI, default on), ground/track (hills, biome colours, reflections), glow (emissive pulse), sway (wind)
+function patch(material, flags = {}) {
+  const defs = { ...material.defines };
+  if (flags.rt !== false) defs.RT_ON = '';
+  for (const f of ['ground', 'track', 'glow', 'sway', 'rim']) if (flags[f]) defs['RT_' + f.toUpperCase()] = '';
+  material.defines = defs; // defines are part of Three's program cache key, so each variant compiles once and is shared
+  material.userData.glow = flags.glow ? 1 : 0;
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, RTU);
+    shader.vertexShader = RT_VERT + shader.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+#ifdef RT_GROUND
+{ vec3 gw0 = (modelMatrix * vec4(position, 1.0)).xyz; vec2 gq = vec2(gw0.x + uScroll, gw0.z);
+  float ghx = (hillH(gq + vec2(0.15, 0.0)) - hillH(gq - vec2(0.15, 0.0))) / 0.3;
+  float ghz = (hillH(gq + vec2(0.0, 0.15)) - hillH(gq - vec2(0.0, 0.15))) / 0.3;
+  objectNormal = normalize(vec3(-ghx, ghz, 1.0)); } // plane is rotated -90deg on x: local (x, -z, y) = world
+#endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef RT_GROUND
+{ vec3 gw = (modelMatrix * vec4(position, 1.0)).xyz; transformed.z += hillH(vec2(gw.x + uScroll, gw.z)); }
+#endif`)
+      .replace('#include <project_vertex>', `
+vec4 mvPosition = vec4(transformed, 1.0);
+vec3 rtN = objectNormal;
+#ifdef USE_INSTANCING
+mvPosition = instanceMatrix * mvPosition;
+{ mat3 im = mat3(instanceMatrix); rtN = im * (rtN / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2]))); }
+#endif
+#ifdef RT_SWAY
+mvPosition.x += sin(uTime * 1.7 + mvPosition.x * 0.35 + mvPosition.z * 0.6) * uWind * 0.022 * max(mvPosition.y, 0.0);
+#endif
+vRtPos = (modelMatrix * mvPosition).xyz;
+vRtNormal = normalize(mat3(modelMatrix) * rtN);
+mvPosition = viewMatrix * vec4(vRtPos, 1.0);
+gl_Position = projectionMatrix * mvPosition;`);
+    shader.fragmentShader = RT_FRAG + shader.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float rtGloss = 0.0;
+#if defined(RT_GROUND) || defined(RT_TRACK)
+{ float bsd = vRtPos.x + uScroll, bk = floor(bsd / uBiomeLen + 0.5), bt = smoothstep(-6.0, 6.0, bsd - bk * uBiomeLen);
+  int ba = int(mod(bk - 1.0, ${NB}.0)), bb = int(mod(bk, ${NB}.0));
+#ifdef RT_GROUND
+  diffuseColor.rgb *= mix(uGroundC[ba], uGroundC[bb], bt);
+#else
+  diffuseColor.rgb *= mix(uTrackC[ba], uTrackC[bb], bt);
+#endif
+  rtGloss = clamp(mix(uGloss[ba], uGloss[bb], bt) + uWet * 0.5, 0.0, 0.9);
+  diffuseColor.rgb *= 1.0 - uWet * 0.35; // wet ground is darker
+#ifdef RT_GROUND
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.97), uSnow * 0.6); // snow settles on the ground...
+#else
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.8, 0.88), uSnow * 0.22); // ...and less on the trodden track, so the path still reads
+#endif
+  }
+#endif`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef RT_GLOW
+totalEmissiveRadiance += diffuseColor.rgb * uGlow * (0.75 + 0.25 * sin(uTime * 2.0 + vRtPos.x * 1.3 + vRtPos.y * 2.0));
+#endif
+#ifdef RT_RIM
+{ // rim light from the sky + a little self light, so the hero always separates from the background
+  float fr = pow(1.0 - max(dot(normalize(vRtNormal), normalize(cameraPosition - vRtPos)), 0.0), 2.5);
+  totalEmissiveRadiance += uRimCol * fr + diffuseColor.rgb * uSelfLit; }
+#endif`)
+      .replace('#include <lights_fragment_begin>', `float rtVis = 1.0;
+#ifdef RT_ON
+rtVis = rtShadow(vRtPos, normalize(vRtNormal));
+#endif
+` + THREE.ShaderChunk.lights_fragment_begin.replace(DIR_LIGHT, DIR_LIGHT + '\ndirectLight.color *= rtVis;'))
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#ifdef RT_ON
+if (uRtGI > 0) { float rtao; vec3 rtb = rtGI(vRtPos, normalize(vRtNormal), rtao);
+  reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * rtao + rtb * diffuseColor.rgb; }
+#endif
+#if defined(RT_GROUND) || defined(RT_TRACK)
+if (uRtRefl > 0 && rtGloss > 0.02) {
+  vec3 rv = normalize(vRtPos - cameraPosition), rn = normalize(vRtNormal);
+  rn.xz += vec2(sin(vRtPos.x * 9.0 + uTime * 3.0) * sin(vRtPos.z * 7.0 - uTime * 2.3),
+                cos(vRtPos.x * 6.0 - uTime * 2.0) * sin(vRtPos.z * 11.0 + uTime * 3.1)) * 0.025 * uWet; // rain ripples
+  rn = normalize(rn);
+  float fres = 0.04 + 0.96 * pow(1.0 - max(dot(-rv, rn), 0.0), 5.0);
+  reflectedLight.indirectSpecular += rtReflect(vRtPos, rn, rv) * fres * rtGloss * 1.6;
+  reflectedLight.directSpecular += uSunCol * pow(max(dot(reflect(rv, rn), uSunDir), 0.0), 300.0) * rtGloss * rtVis * 3.0;
+}
+#endif`)
+      .replace('#include <fog_fragment>', `#ifdef USE_FOG
+{ // height fog, integrated along the view ray, tinted toward the sun (light scattering)
+  vec3 fd = vRtPos - cameraPosition; float fdist = length(fd); fd /= max(fdist, 1e-4);
+  float fk = fd.y * uFog.y, fh = uFog.x * exp(-(cameraPosition.y - uFog.z) * uFog.y);
+  float famt = 1.0 - exp(-fh * (abs(fk) > 1e-4 ? (1.0 - exp(-fdist * fk)) / fk : fdist));
+  vec3 fcol = mix(fogColor, uFogSun, pow(max(dot(fd, uSunDir), 0.0), 6.0));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fcol, clamp(famt, 0.0, 1.0));
+}
+#endif`);
+  };
+  return material;
+}
+
+// --- Box upload: Clawd, obstacles, near scenery and flying particles, nearest the view first ---
+const boxC = RTU.uBoxC.value, boxH = RTU.uBoxH.value;
+let rtN = 0;
+const packCol = c => clamp(c.r * 255 | 0, 0, 255) * 65536 + clamp(c.g * 255 | 0, 0, 255) * 256 + clamp(c.b * 255 | 0, 0, 255);
+function pushBox(x, y, z, hx, hy, hz, col, glow) {
+  if (rtN >= RT_MAX || x + hx < RT_X0 || x - hx > RT_X1) return;
+  const i = rtN++ * 4;
+  boxC[i] = x; boxC[i + 1] = y; boxC[i + 2] = z; boxC[i + 3] = col;
+  boxH[i] = hx; boxH[i + 1] = hy; boxH[i + 2] = hz; boxH[i + 3] = glow;
+}
+function uploadBoxes() {
+  scene.updateMatrixWorld();
+  rtN = 0;
+  scene.traverseVisible(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.geometry !== cube || o.userData.noRT) return;
+    const e = o.matrixWorld.elements;
+    if (Math.abs(e[14]) > RT_Z) return;
+    // axis-aligned bounds of the (possibly rotated) box
+    const hx = (Math.abs(e[0]) + Math.abs(e[4]) + Math.abs(e[8])) / 2, hy = (Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) / 2,
+      hz = (Math.abs(e[2]) + Math.abs(e[6]) + Math.abs(e[10])) / 2;
+    if (hx * hy * hz < 1e-7) return;
+    const m = o.material; m.userData.packed ??= packCol(m.color);
+    pushBox(e[12], e[13], e[14], hx, hy, hz, m.userData.packed, m.userData.glow);
+  });
+  for (const b of rtProps) { const x = b[0] - scroll; if (x > -4 && x < 22) pushBox(x, b[1], b[2], b[3], b[4], b[5], b[6], b[7]); }
+  for (const b of fx) if (b.life > 0 && b.shadow && rtN < RT_MAX) {
+    const k = Math.min(1, b.life / 15), m = Math.max(b.s.x, b.s.y, b.s.z) * k * 0.5;
+    pushBox(b.p.x, b.p.y, b.p.z, m, Math.min(b.s.y * k, m), m, b.col, 0);
+  }
+  RTU.uBoxN.value = rtN;
+}
+
+// ---------- Ground: neutral detail textures, tinted per biome in the shader; hills displaced in the shader ----------
+const groundTex = canvasTexture(512, 512, (g, w, h) => {
+  g.fillStyle = '#ececec'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 70; i++) { // soft macro blotches so tiling isn't obvious
+    const x = rand() * w, y = rand() * h, r = 20 + rand() * 60, gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, rand() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = rand() < 0.5 ? 'rgba(40,30,20,0.16)' : 'rgba(255,255,255,0.35)';
+    g.fillRect(rand() * w, rand() * h, 1 + rand() * 2, 1 + rand() * 2);
+  }
+}, 40, 19);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 95, 300, 140), patch(new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.95 }), { ground: true }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.z = -2.5; // spans z -50..45 so the 3x camera still has ground under it
+scene.add(ground);
+
+const trackTex = canvasTexture(256, 64, (g, w, h) => {
+  g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#c6c6c6'; g.fillRect(0, 0, 10, h);                                       // groove every tile
+  g.fillStyle = 'rgba(60,45,30,0.3)'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3); // track edges
+  for (let i = 0; i < 1200; i++) { g.fillStyle = 'rgba(50,35,20,0.16)'; g.fillRect(rand() * w, rand() * h, 2, 1); }
+}, 100, 1);
+const track = new THREE.Mesh(new THREE.PlaneGeometry(200, 1.8), patch(new THREE.MeshStandardMaterial({ map: trackTex, roughness: 0.85 }), { track: true }));
+track.rotation.x = -Math.PI / 2;
+track.position.y = 0.002;
+scene.add(track);
+
+// ---------- Sky: gradient, sun, moon, stars and drifting clouds, all from the real light direction ----------
+const skyU = {
+  uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunDir: { value: new V3() }, uMoonDir: { value: new V3() },
+  uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: RTU.uTime, uScroll: RTU.uScroll, uCloud: { value: 0.3 },
+  uFlash: { value: 0 }, uFogS: { value: new THREE.Color() },
+};
+const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 48, 24), new THREE.ShaderMaterial({
+  uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: `varying vec3 vDir;
+void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vDir = wp.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+  fragmentShader: `uniform vec3 uTop, uHor, uSunDir, uMoonDir, uSunCol, uFogS; uniform float uNight, uTime, uScroll, uCloud, uFlash;
+varying vec3 vDir;
+float hash(vec3 p) { p = fract(p * vec3(443.897, 441.423, 437.195)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
+float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(vec3(i, 0.0)), hash(vec3(i + vec2(1, 0), 0.0)), f.x), mix(hash(vec3(i + vec2(0, 1), 0.0)), hash(vec3(i + 1.0, 0.0)), f.x), f.y); }
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n2(p); p *= 2.03; a *= 0.5; } return s; }
+void main() {
+  vec3 d = normalize(vDir); float h = d.y;
+  vec3 col = mix(uHor, uTop, pow(clamp(h, 0.0, 1.0), 0.5));
+  float sd = max(dot(d, uSunDir), 0.0);
+  col += uSunCol * (pow(sd, 6.0) * 0.22 + pow(sd, 60.0) * 0.45 + smoothstep(0.9990, 0.9994, sd) * 9.0);
+  float md = max(dot(d, uMoonDir), 0.0);
+  col += vec3(0.85, 0.9, 1.0) * (smoothstep(0.99935, 0.99955, md) * 1.8 + pow(md, 80.0) * 0.18) * uNight;
+  if (h > 0.0) {
+    float s = hash(floor(d * 260.0));
+    col += smoothstep(0.9965, 1.0, s) * (0.6 + 0.4 * sin(uTime * 3.0 + s * 900.0)) * uNight * smoothstep(0.0, 0.25, h) * 1.5;
+    vec2 cp = d.xz / (h + 0.12) * 1.3 + vec2(uTime * 0.012 + uScroll * 0.003, 0.0);
+    float c = smoothstep(0.62 - uCloud * 0.28, 0.95, fbm(cp)) * smoothstep(0.0, 0.25, h);
+    vec3 cc = mix(uHor * 1.05 + 0.08, uTop * 0.5, uNight * 0.7) + uSunCol * pow(sd, 3.0) * 0.25;
+    col = mix(col, cc * (1.0 - uCloud * uCloud * 0.4), c * 0.85);
+  }
+  col += uFlash * vec3(0.6, 0.65, 0.8);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogS, smoothstep(0.16, -0.02, h)); // meet the fog exactly at the horizon
+}`,
+}));
+sky.renderOrder = -1; sky.frustumCulled = false;
+scene.add(sky);
+
+// Planets far in the sky, drifting slowly with the run
+const planets = [
+  { x: -6, y: 7, z: -40, r: 2.2, c: 0xe8b07a },
+  { x: 14, y: 9, z: -55, r: 1.4, c: 0x9fb7d9 },
+  { x: 26, y: 6.5, z: -45, r: 3.0, c: 0xc9a3d9, ring: true },
+].map(p => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(p.r, 48, 32), new THREE.MeshStandardMaterial({ color: p.c, roughness: 0.8, fog: false }));
+  m.position.set(p.x, p.y, p.z);
+  if (p.ring) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(p.r * 1.35, p.r * 2.1, 96),
+      new THREE.MeshStandardMaterial({ color: 0x8a7a99, side: THREE.DoubleSide, roughness: 0.9, fog: false }));
+    ring.rotation.set(-1.25, 0.3, 0);
+    m.add(ring);
+  }
+  scene.add(m);
+  return { mesh: m, x: p.x };
+});
+
+// Saturn: rises over the horizon on the rings world; its ring plane lines up with the ground you run on
+const saturnTex = canvasTexture(16, 512, (g, w, h) => {
+  const bands = ['#e9d3a8', '#d8b884', '#c9a26e', '#efdcb6', '#b98f5e', '#dcc08f', '#a87e50', '#e4cc9c'];
+  for (let y = 0; y < h; y += 4 + (rand() * 14 | 0)) { g.fillStyle = pick(bands); g.fillRect(0, y, w, 20); }
+  g.fillStyle = 'rgba(255,255,255,0.08)'; for (let i = 0; i < 40; i++) g.fillRect(0, rand() * h, w, 1);
+});
+saturnTex.wrapS = THREE.ClampToEdgeWrapping;
+const SAT_R = 30;
+const saturn = new THREE.Group();
+const saturnBody = new THREE.Mesh(new THREE.SphereGeometry(SAT_R, 96, 64), new THREE.MeshStandardMaterial({ map: saturnTex, roughness: 0.9, fog: false }));
+const ringU = { uIn: { value: SAT_R * 1.25 }, uOut: { value: SAT_R * 2.35 }, uLight: { value: 1 } };
+const saturnRing = new THREE.Mesh(new THREE.RingGeometry(SAT_R * 1.25, SAT_R * 2.35, 256, 1), new THREE.ShaderMaterial({
+  uniforms: ringU, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  vertexShader: `varying float vR; void main() { vR = length(position.xy); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform float uIn, uOut, uLight; varying float vR;
+    float h(float x) { return fract(sin(x * 12.9898) * 43758.5453); }
+    void main() { float t = (vR - uIn) / (uOut - uIn);
+      float band = 0.55 + 0.45 * h(floor(t * 90.0)) * (0.7 + 0.3 * sin(t * 400.0));
+      float gap = smoothstep(0.6, 0.62, t) * (1.0 - smoothstep(0.66, 0.68, t)); // the Cassini division
+      float a = band * (1.0 - gap * 0.9) * smoothstep(0.0, 0.03, t) * smoothstep(1.0, 0.95, t);
+      gl_FragColor = vec4(mix(vec3(0.78, 0.7, 0.58), vec3(0.95, 0.9, 0.82), band) * uLight, a * 0.92); }`,
+}));
+saturnRing.rotation.x = -Math.PI / 2 + 0.035; // ring plane almost flat, like the ground
+saturnBody.rotation.z = 0.035;
+saturn.add(saturnBody, saturnRing);
+saturn.visible = false;
+scene.add(saturn);
+
+// ---------- Meshes: every gameplay part is the same unit cube, positioned and scaled from 2D rects ----------
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const WHITE = new THREE.Color(1, 1, 1), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const mats = {};
+const mat = (color, rough = 0.55, glow = false) => (mats[color + '/' + rough + '/' + glow] ??=
+  patch(new THREE.MeshStandardMaterial({ color, roughness: glow ? 0.2 : rough, metalness: glow ? 0.1 : 0 }), { glow }));
+function part(color, parent = scene, rough, glow) {
+  const m = new THREE.Mesh(cube, mat(color, rough, glow));
+  parent.add(m);
+  return m;
+}
+// rect in Clawd SVG units (y down, feet at 85) -> mesh centered on Clawd, raised by oy world units
+function clawdRect(m, x, y, w, h, depth, z, oy) {
+  m.position.set((x + w / 2 - 53.5) * U, (85 - y - h / 2) * U + oy, z);
+  m.scale.set(w * U, Math.max(h, 0.01) * U, depth);
+}
+// rect in game px, relative to an obstacle's top-left (obstacle height oh) -> mesh inside its group
+function pxRect(m, x, y, w, h, depth, oh) {
+  m.position.set((x + w / 2) * K, (oh - y - h / 2) * K, 0);
+  m.scale.set(w * K, h * K, depth);
+}
+
+// Clawd lives in a group so squash & stretch scales him around his feet and the jump moves the whole rig
+const CLAWD = 0xdd775b, D = 0.55;
+const clawdG = new THREE.Group();
+scene.add(clawdG);
+const clawdMat = patch(new THREE.MeshPhysicalMaterial({ color: CLAWD, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4 }), { rim: true });
+clawdMat.userData.glow = 0;
+const cpart = (m = clawdMat) => { const x = new THREE.Mesh(cube, m); x.layers.set(1); clawdG.add(x); return x; }; // layer 1: first person skips drawing him, his RT shadow stays
+const clawd = {
+  legs: [0, 1, 2, 3].map(() => cpart()),
+  body: cpart(), lhand: cpart(), rhand: cpart(),
+  eyes: [cpart(mat(0x111111, 0.25)), cpart(mat(0x111111, 0.25))],
+  pole: cpart(mat(0x6b4a2b)), cloth: [0, 1, 2, 3, 4, 5, 6].map(c => cpart(mat(c === 6 ? 0x9a9a9a : 0xffffff, 0.8))),
+};
+clawd.eyes.forEach(e => e.userData.noRT = true);
+
+// ---------- Wardrobe: voxel hats and extras, built from rects like Clawd himself ----------
+// rect: [x, y, w, h, depth, z, colour, glow?] in Clawd SVG units (y down; 0 = top of his head, so hats use y < 0);
+// z: 0 = his centre, D / 2 = his face. They ride the body pose, turn with him and cast ray-traced shadows.
+const F = D / 2; // face plane
+const HATS = {
+  none: { name: 'None', parts: [] },
+  cap: { name: 'Cap', parts: [[18, -13, 71, 13, D + 0.02, 0, 0x2f6fd6], [20, -4, 67, 4, 0.24, F + 0.11, 0x2459b0], [49, -17, 9, 4, 0.12, 0, 0xf2f2f2]] },
+  top: { name: 'Top hat', parts: [[6, -5, 95, 5, D + 0.16, 0, 0x1d1d22], [24, -46, 59, 41, D * 0.8, 0, 0x26262c], [24, -14, 59, 7, D * 0.8 + 0.02, 0, 0xc0392b]] },
+  witch: { name: 'Witch hat', parts: [
+    [0, -6, 107, 6, D + 0.25, 0, 0x2f2349], [22, -20, 63, 14, D * 0.85, 0, 0x3a2b5c], [22, -13, 63, 5, D * 0.85 + 0.02, 0, 0xe0703a],
+    [32, -34, 43, 14, D * 0.7, 0, 0x3a2b5c], [41, -47, 27, 13, D * 0.55, 0, 0x3a2b5c], [49, -57, 15, 10, D * 0.4, 0, 0x3a2b5c],
+    [58, -63, 14, 8, D * 0.3, 0, 0x3a2b5c], [48, -14, 10, 7, 0.04, D * 0.43 + 0.03, 0xf2c14e]] },
+  cowboy: { name: 'Cowboy', parts: [
+    [-2, -5, 111, 5, D + 0.3, 0, 0x8a5a2b], [-2, -11, 9, 6, D + 0.3, 0, 0x8a5a2b], [100, -11, 9, 6, D + 0.3, 0, 0x8a5a2b],
+    [26, -27, 55, 22, D * 0.8, 0, 0x9c6a36], [42, -29, 23, 3, D * 0.6, 0, 0x7a4e24], [26, -11, 55, 5, D * 0.8 + 0.02, 0, 0x4a3220]] },
+  crown: { name: 'Crown', parts: [
+    [22, -10, 63, 10, D * 0.8, 0, 0xf2c14e], [22, -22, 11, 12, D * 0.8, 0, 0xf2c14e], [48, -25, 11, 15, D * 0.8, 0, 0xf2c14e], [74, -22, 11, 12, D * 0.8, 0, 0xf2c14e],
+    [50, -8, 7, 6, 0.04, D * 0.4 + 0.02, 0xe63946, true], [28, -7, 5, 4, 0.04, D * 0.4 + 0.02, 0x4ea8de, true], [74, -7, 5, 4, 0.04, D * 0.4 + 0.02, 0x4ea8de, true]] },
+  party: { name: 'Party hat', parts: [
+    [36, -8, 35, 8, 0.36, 0, 0xff5d8f], [40, -16, 27, 8, 0.3, 0, 0xffd166], [44, -24, 19, 8, 0.24, 0, 0xff5d8f], [48, -32, 11, 8, 0.18, 0, 0xffd166], [47, -39, 13, 7, 0.16, 0, 0xffffff]] },
+};
+const EXTRAS = {
+  none: { name: 'None', parts: [] },
+  shades: { name: 'Shades', parts: [[21, 9, 19, 14, 0.04, F + 0.025, 0x15171c], [75, 9, 19, 14, 0.04, F + 0.025, 0x15171c], [40, 12, 35, 3, 0.03, F + 0.025, 0x15171c], [11, 12, 10, 3, 0.03, F + 0.02, 0x15171c], [94, 12, 2, 3, D, 0, 0x15171c]] },
+  bowtie: { name: 'Bow tie', parts: [[39, 43, 12, 13, 0.06, F + 0.03, 0xc0392b], [56, 43, 12, 13, 0.06, F + 0.03, 0xc0392b], [50, 46, 7, 7, 0.08, F + 0.04, 0x8e1c16]] },
+  scarf: { name: 'Scarf', parts: [[10, 41, 87, 9, D + 0.05, 0, 0xd64545], [10, 44, 87, 3, D + 0.06, 0, 0xf2f2f2], [20, 50, 11, 18, 0.05, F + 0.05, 0xd64545]] },
+  cape: { name: 'Cape', parts: [[14, 6, 79, 66, 0.04, -F - 0.04, 0xb3261e], [10, 3, 87, 5, D + 0.07, 0, 0x8e1c16]] },
+};
+for (const set of [HATS, EXTRAS]) for (const item of Object.values(set))
+  item.meshes = item.parts.map(r => { const m = cpart(mat(r[6], 0.5, !!r[7])); m.visible = false; if (r[4] < 0.08) m.userData.noRT = true; return [m, r]; });
+// Custom face: a photo cropped square (optionally pixelated) in the browser, worn on a plate over his face.
+// Everything runs locally; the finished 512 px face is the only thing kept (localStorage), the photo itself is never stored or sent anywhere.
+// ponytail: no AI stylising service; add one behind serve.py (key from the environment, never in this page) if a fancier look is wanted
+const FACE_N = 512; // sharp even in a close camera; ~100-200 KB saved as WebP
+const faceCv = document.createElement('canvas'); faceCv.width = faceCv.height = FACE_N;
+const faceTex = new THREE.CanvasTexture(faceCv); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 8;
+const facePlate = cpart(new THREE.MeshStandardMaterial({ map: faceTex, emissiveMap: faceTex, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.6, transparent: true })); // a little self-light so the photo reads in shade
+facePlate.userData.noRT = true; facePlate.visible = false;
+let faceSaved = false, facePhoto = null; // facePhoto: the decoded upload, only while the wardrobe is open
+function faceFilter() { // pixel style: crisp blocks; photo: smooth, mipmapped (no shimmer when small)
+  const px = !!settings.facePixel;
+  faceTex.magFilter = px ? THREE.NearestFilter : THREE.LinearFilter; faceTex.minFilter = px ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter; faceTex.needsUpdate = true;
+}
+function drawFace() { // crop facePhoto into the texture at full quality (or pixelate it), with rounded corners
+  const img = facePhoto, zoom = +$('face-zoom').value, pixel = settings.facePixel = $('face-pixel').checked;
+  const side = Math.min(img.width, img.height) / zoom, sx = (img.width - side) / 2, sy = (img.height - side) * +$('face-y').value;
+  const c = faceCv.getContext('2d'); c.clearRect(0, 0, FACE_N, FACE_N);
+  c.save(); c.beginPath(); c.roundRect(0, 0, FACE_N, FACE_N, FACE_N * 0.17); c.clip();
+  if (pixel) { const t = document.createElement('canvas'); t.width = t.height = 22; t.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, 22, 22); c.imageSmoothingEnabled = false; c.drawImage(t, 0, 0, FACE_N, FACE_N); }
+  else { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(img, sx, sy, side, side, 0, 0, FACE_N, FACE_N); }
+  c.restore(); faceFilter(); faceSaved = true; saveSettings();
+  try { localStorage.setItem('clawdRushFace', faceCv.toDataURL('image/webp', 0.92)); } catch {} // full storage: it still shows this session
+}
+{ const url = (() => { try { return localStorage.getItem('clawdRushFace'); } catch { return null; } })();
+  if (url) { const im = new Image(); im.onload = () => { faceCv.getContext('2d').drawImage(im, 0, 0, FACE_N, FACE_N); faceFilter(); faceSaved = true; wear(); }; im.src = url; } }
+async function useFacePhoto(f) { // from the file picker or a paste
+  if (!f || !f.type.startsWith('image/') || f.size > 25e6) return hint('PICK AN IMAGE FILE (UNDER 25 MB)', 2200);
+  try { facePhoto = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch { return hint("COULDN'T READ THAT IMAGE", 2200); }
+  drawFace(); settings.face = 'photo'; saveSettings(); wear(); renderWardrobe(); audio.click();
+}
+$('face-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; useFacePhoto(f); });
+document.addEventListener('paste', e => { // Cmd/Ctrl+V an image while the wardrobe is open
+  if (ui.cur !== 'wardrobe') return;
+  const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/'));
+  if (f) { e.preventDefault(); useFacePhoto(f); }
+});
+for (const id of ['face-zoom', 'face-y', 'face-pixel']) $(id).addEventListener('input', () => facePhoto && drawFace());
+$('face-del').addEventListener('click', () => {
+  try { localStorage.removeItem('clawdRushFace'); } catch {}
+  faceSaved = false; facePhoto = null; faceCv.getContext('2d').clearRect(0, 0, FACE_N, FACE_N); faceTex.needsUpdate = true;
+  settings.face = 'none'; saveSettings(); wear(); renderWardrobe(); audio.click();
+});
+let wearing = [];
+let hatH = 0, hatF = 1;
+function wear() { // show the saved hat + extra, hide the rest
+  for (const set of [HATS, EXTRAS]) for (const item of Object.values(set)) for (const [m] of item.meshes) m.visible = false;
+  const hat = (HATS[settings.hat] ?? HATS.none).meshes;
+  hat.forEach(([m]) => m.userData.hat = true);
+  hatH = Math.max(0, ...hat.map(([, r]) => -r[1])); // how far the hat rises above his head (SVG units)
+  wearing = [...hat, ...(EXTRAS[settings.extra] ?? EXTRAS.none).meshes];
+  for (const [m] of wearing) m.visible = true;
+  facePlate.visible = settings.face === 'photo' && faceSaved; clawd.eyes.forEach(e => e.visible = !facePlate.visible); // the photo has its own eyes
+}
+wear();
+// warm fill light that travels with Clawd: a pool of light around him at night
+const fill = new THREE.PointLight(0xffc49a, 0, 7, 2);
+fill.position.set(0.9, 1.1, 1.6);
+clawdG.add(fill); // tiny, inside the face: not worth shadow rays
+const sq = { x: 0, v: 0 };                         // squash/stretch spring: + stretches tall, - squashes wide
+let blinkAt = 3; // next blink, in seconds (time-based: the same on 60 and 120 Hz screens)
+
+// Shield bubble: fresnel rim, additive
+const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.62, 32, 16), new THREE.ShaderMaterial({
+  uniforms: { uTime: RTU.uTime, uAmt: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `varying vec3 vN, vV; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal);
+    vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+  fragmentShader: `uniform float uTime, uAmt; varying vec3 vN, vV;
+    void main() { float f = pow(1.0 - abs(dot(normalize(vN), vV)), 2.5); float b = 0.5 + 0.5 * sin(vN.y * 18.0 + uTime * 4.0);
+    gl_FragColor = vec4(vec3(0.45, 0.8, 1.0) * (f * 1.3 + b * 0.07) * uAmt, 1.0); }`,
+}));
+bubble.visible = false;
+scene.add(bubble);
+
+// ---------- Obstacles: built from px rects like the 2D game; collision stays the 2D AABB ----------
+function makeObstacle(kind, x = W) {
+  const g = new THREE.Group(), o = { group: g, x, y: 0, w: 0, h: 0, kind, glows: [] };
+  const R = (c, px, py, pw, ph, d, rough = 0.7, glow = false) => {
+    const m = part(c, g, rough, glow);
+    pxRect(m, px, py, pw, ph, d, o.h);
+    if (glow) o.glows.push([m.position.x, m.position.y, new THREE.Color(c), Math.max(pw, ph) * K * 2.2]);
+    return m;
+  };
+  const spike = (ox, s, col) => {
+    R(0x2b2945, ox, o.h - 8, 28 * s, 8, 0.4, 0.8);
+    R(col, ox + 8 * s, 0, 12 * s, o.h - 4, 0.26, 0.15, true);
+    R(0xb8f4ff, ox + 2 * s, o.h * 0.45, 7 * s, o.h * 0.5, 0.2, 0.15, true);
+    R(0x9fb3ff, ox + 20 * s, o.h * 0.55, 7 * s, o.h * 0.4, 0.2, 0.15, true);
+  };
+  switch (kind) {
+    case 'cactus': case 'cactus2': {
+      const n = kind === 'cactus2' ? 2 : 1; o.w = CACTUS_W * n; o.h = CACTUS_H; o.n = n;
+      for (let i = 0; i < n; i++) {
+        const cx = i * CACTUS_W;
+        R(0x3f8a55, cx + 12, 0, 12, 54, 0.32); R(0x3f8a55, cx, 12, 6, 18, 0.22); R(0x3f8a55, cx, 24, 12, 6, 0.22);
+        R(0x3f8a55, cx + 30, 18, 6, 18, 0.22); R(0x3f8a55, cx + 24, 30, 12, 6, 0.22);
+      }
+      break;
+    }
+    case 'pit': o.w = 64; o.h = 14; // a gap in the road: the dark hole is drawn flat, the hitbox stands over it so walking in = falling in
+      // reads as a crack full of lava, with the broken road slabs tilted up on both lips (a flat dark slab read as a floor tile)
+      R(0x0b0908, 0, 12, 64, 2, 0.66, 0.95); R(0xff5a1f, 4, 12.4, 56, 1.4, 0.56, 0.4, true); R(0xffc04a, 14, 12.2, 34, 1, 0.3, 0.3, true);
+      for (const [m, a] of [[R(0x5b4636, -10, 2, 12, 12, 0.66, 0.9), 0.35], [R(0x5b4636, 62, 3, 12, 11, 0.66, 0.9), -0.35]]) { m.rotation.z = a; m.userData.noRT = true; } // tilted: no square RT shadow
+      R(0x6f6a64, -4, 6, 6, 8, 0.4, 0.9); R(0x6f6a64, 60, 7, 6, 7, 0.4, 0.9); break;
+    // boss hazards: the golem's boulder (falls from the sky ahead, o.drop), the dragon's fire, the shadow beast's dark zone. All are jumped
+    case 'boulder': o.w = 36; o.h = 30;
+      R(0x7d786e, 2, 4, 32, 26, 0.5, 0.9); R(0x8f897e, 8, 0, 20, 6, 0.42, 0.9); R(0x6a655c, 0, 12, 6, 14, 0.42, 0.9); R(0x6a655c, 30, 10, 6, 16, 0.42, 0.9);
+      R(0x4f7a34, 10, 0, 12, 3, 0.36, 0.95); R(0x5fe3ff, 14, 14, 9, 3, 0.52, 0.3, true); break;
+    case 'fire': o.w = 40; o.h = 28;
+      R(0x2a1a12, 0, 25, 40, 3, 0.62, 0.95); R(0xff5a1f, 2, 9, 36, 16, 0.42, 0.4, true); R(0xffa31f, 7, 1, 12, 22, 0.3, 0.3, true); R(0xffd84a, 23, 8, 10, 16, 0.26, 0.3, true); break;
+    case 'void': o.w = 60; o.h = 14;
+      R(0x0a0612, 0, 12, 60, 2, 0.66, 0.95); R(0x8a3bff, 4, 11, 52, 2, 0.56, 0.3, true); R(0xd06bff, 15, 2, 5, 10, 0.08, 0.3, true); R(0xd06bff, 38, 0, 5, 12, 0.08, 0.3, true); break;
+    case 'stump': o.w = 34; o.h = 38;
+      R(0x6b4423, 2, 6, 30, 32, 0.5, 0.9); R(0xd9a066, 4, 0, 26, 6, 0.46); R(0x5d7a32, 0, 28, 12, 10, 0.54, 0.95); R(0x4f3018, 26, 30, 8, 8, 0.52); break;
+    case 'log': o.w = 70; o.h = 28;
+      R(0x7a4a2a, 0, 2, 70, 26, 0.42, 0.9); R(0xe0b07a, -1, 5, 3, 20, 0.36); R(0xe0b07a, 68, 5, 3, 20, 0.36);
+      R(0x5a3520, 18, 1, 6, 27, 0.44); R(0x5a3520, 44, 1, 6, 27, 0.44); R(0x6d8a3a, 28, 0, 12, 4, 0.3); break;
+    case 'bush': o.w = 44; o.h = 44;
+      R(0x8a3a1a, 0, 16, 44, 28, 0.5, 0.9); R(0xd9632a, 6, 4, 32, 14, 0.44, 0.8); R(0xf08a3c, 14, 0, 16, 6, 0.36);
+      R(0xf3e2c4, 3, 10, 3, 7, 0.52); R(0xf3e2c4, 38, 12, 3, 7, 0.52); R(0xf3e2c4, 21, 0, 3, 3, 0.4); break;
+    case 'branch': o.y = BUG_Y; o.w = 40; o.h = 140; o.overhead = true;
+      R(0x6b4423, 15, 0, 10, 110, 0.28, 0.9); R(0x5a3a1e, 5, 66, 12, 6, 0.24); R(0xe2702a, 0, 98, 40, 26, 0.5, 0.8);
+      R(0xf39a3a, 6, 120, 28, 20, 0.44, 0.8); R(0xc4522a, 30, 92, 12, 14, 0.42); break;
+    case 'spike': o.w = 28; o.h = 62; spike(0, 1, 0x6ee7ff); break;
+    case 'spike2': o.w = 64; o.h = 54; spike(0, 1, 0x6ee7ff); spike(36, 1, 0xd07bff); break;
+    case 'tall': o.w = 34; o.h = 90; o.tall = true; // a tap peaks at 90px (needs 94): only a held jump clears it
+      R(0x2b2945, 0, 78, 34, 12, 0.46, 0.8); R(0xd07bff, 5, 28, 24, 52, 0.3, 0.15, true); R(0xe8b5ff, 10, 0, 14, 30, 0.24, 0.15, true);
+      R(0x9b5de5, 0, 46, 6, 28, 0.2, 0.2, true); R(0x9b5de5, 28, 54, 6, 24, 0.2, 0.2, true); break;
+    case 'shard': o.y = BUG_Y; o.w = 32; o.h = 24; o.overhead = true; o.bob = true;
+      R(0x6ee7ff, 9, 0, 14, 24, 0.3, 0.15, true); R(0xb8f4ff, 0, 7, 32, 10, 0.24, 0.15, true); break;
+    case 'rock': o.w = 40; o.h = 32;
+      R(0x8d8577, 0, 8, 40, 24, 0.5, 0.95); R(0xa39b8c, 6, 0, 26, 10, 0.44, 0.9); R(0x6f685c, 30, 14, 12, 18, 0.52, 0.95); break;
+    case 'pillar': o.w = 30; o.h = 72;
+      R(0xb7ae9c, 3, 8, 24, 58, 0.4, 0.9); R(0xd1c8b4, 0, 0, 30, 8, 0.46); R(0xd1c8b4, 0, 64, 30, 8, 0.46);
+      R(0x5d8a4a, 2, 22, 5, 30, 0.42, 0.95); R(0x9a917f, 12, 8, 4, 58, 0.42); break;
+    case 'ice': o.w = 38; o.h = 36; // ring ice boulder
+      R(0xbfe3f2, 0, 8, 38, 28, 0.5, 0.15); R(0xe6f6ff, 6, 0, 24, 10, 0.44, 0.1); R(0x8fb8cc, 28, 14, 12, 16, 0.52, 0.2); R(0x7a7468, 4, 30, 14, 6, 0.54, 0.9); break;
+    case 'ice2': o.w = 72; o.h = 30;
+      R(0xbfe3f2, 0, 6, 32, 24, 0.46, 0.15); R(0xe6f6ff, 4, 0, 22, 8, 0.4, 0.1);
+      R(0xa9d2e6, 40, 4, 32, 26, 0.48, 0.15); R(0x7a7468, 46, 22, 22, 8, 0.5, 0.9); break;
+    case 'beacon': o.w = 24; o.h = 70; // ring-mining beacon with a blinking light
+      R(0x5c6470, 0, 62, 24, 8, 0.4, 0.4); R(0x9aa4b0, 8, 10, 8, 52, 0.18, 0.3); R(0xc9d1da, 2, 30, 20, 4, 0.3, 0.3);
+      R(0xff4a4a, 6, 0, 12, 10, 0.2, 0.2, true); break;
+    case 'roid': o.y = BUG_Y; o.w = 34; o.h = 26; o.overhead = true; o.bob = true; // drifting rock: slide under it
+      R(0x7d7468, 2, 4, 30, 20, 0.4, 0.95); R(0x988e80, 8, 0, 18, 8, 0.36, 0.9); R(0x5e564c, 0, 10, 8, 10, 0.34, 0.95);
+      R(0xbfe3f2, 22, 16, 8, 6, 0.3, 0.15); break;
+    case 'bug': case 'highbug':
+      o.y = kind === 'bug' ? BUG_Y : 60; o.w = 8 * BUG_PX; o.h = 6 * BUG_PX; o.bug = true; o.overhead = kind === 'bug'; o.high = kind === 'highbug';
+      R(kind === 'bug' ? 0x6b4fa0 : 0xc0392b, 0, 8, 32, 16, 0.4, 0.55); R(0xffffff, 6, 12, 5, 5, 0.42, 0.3); R(0xffffff, 21, 12, 5, 5, 0.42, 0.3);
+      o.wing = part(0xb9a6e0, g, 0.4); pxRect(o.wing, 4, 0, 24, 4, 0.6, o.h); break;
+  }
+  // centre the parts on the group so behind views can turn it about its middle; remember the deepest part for the stretch
+  const hw = o.w * K / 2; o.dmax = 0.01;
+  for (const m of g.children) { m.position.x -= hw; o.dmax = Math.max(o.dmax, m.scale.z); }
+  for (const gl of o.glows) gl[0] -= hw;
+  g.position.set((x - CX) * K + hw, o.y * K, 0);
+  scene.add(g);
+  return o;
+}
+// The original two builders, kept for the test hooks
+const makeCactus = n => makeObstacle(n === 2 ? 'cactus2' : 'cactus');
+const makeBug = () => makeObstacle('bug');
+
+// ---------- Particles: one instanced pool for confetti, dust, leaves, debris and sparks (all real physics) ----------
+const FX_N = 420;
+const fxMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), patch(new THREE.MeshStandardMaterial({ roughness: 0.55 })), FX_N);
+fxMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+fxMesh.frustumCulled = false;
+const fx = Array.from({ length: FX_N }, (_, i) => {
+  fxMesh.setColorAt(i, WHITE); fxMesh.setMatrixAt(i, ZERO);
+  return { life: 0, p: new V3(), v: new V3(), r: new THREE.Euler(), w: new V3(), s: new V3(), g: 0, drag: 1, settle: false, flutter: 0, shadow: false, col: 0, dead: true };
+});
+scene.add(fxMesh);
+let fxNext = 0, fxColorDirty = false;
+const dummy = new THREE.Object3D();
+function emit(o) {
+  const i = fxNext++ % FX_N, b = fx[i];
+  b.life = o.life; b.p.copy(o.p); b.v.copy(o.v); b.s.copy(o.s); b.g = o.g ?? 0.0035; b.drag = o.drag ?? 0.975;
+  b.settle = !!o.settle; b.flutter = o.flutter || 0; b.shadow = !!o.shadow; b.dead = false;
+  const sp = o.spin ?? 0.4; b.w.set(rand() * sp, rand() * sp, rand() * sp); b.r.set(rand() * 6, rand() * 6, rand() * 6); if (o.rot) b.r.set(o.rot.x, o.rot.y, o.rot.z);
+  fxMesh.setColorAt(i, o.color); fxColorDirty = true; b.col = packCol(o.color);
+  return b;
+}
+const _p = new V3(), _v = new V3(), _s = new V3(), _c = new THREE.Color(), _c2 = new THREE.Color();
+const CONFETTI_COLORS = ['#DD775B', '#F2C14E', '#6BA4E7', '#8BC48A', '#C9A3D9'].map(c => new THREE.Color(c));
+const CONFETTI_LIFE = 100;
+
+function fireBurst(dir) {
+  const hand = (dir > 0 ? clawd.rhand : clawd.lhand).getWorldPosition(new V3());
+  for (let i = 0; i < 40; i++) emit({
+    life: CONFETTI_LIFE, p: hand,
+    v: _v.set(dir * (0.01 + rand() * 0.05), 0.07 + rand() * 0.07, (rand() - 0.5) * 0.06),
+    s: _s.set(0.06, 0.035, 0.008), settle: true, shadow: true, color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+  });
+}
+let dustColor = new THREE.Color('#e8d2b0');
+function dust(x, y, z, n, spread = 1, back = 1) {
+  for (let i = 0; i < n; i++) emit({
+    life: 20 + rand() * 18, p: _p.set(x + (rand() - 0.5) * 0.35, y + 0.03, z + (rand() - 0.5) * 0.45),
+    v: _v.set(-(0.01 + rand() * 0.03) * back * spread, 0.008 + rand() * 0.022 * spread, (rand() - 0.5) * 0.03 * spread),
+    s: _s.setScalar(0.035 + rand() * 0.05), g: -0.0004, drag: 0.92, spin: 0.1, color: _c.copy(dustColor).offsetHSL(0, 0, (rand() - 0.5) * 0.08),
+  });
+}
+// Block break: split every visible part of a rig (Clawd on a crash, an obstacle the shield smashes) into pixel-art cells;
+// each cell is a real tumbling cube blown away from the impact point, bouncing to rest on the ground (with ray-traced shadows)
+const BREAK_MAX = 150, _bo = new V3(), _bs = new V3(), _bq = new THREE.Quaternion(), _bc = new V3();
+// items: meshes (break whole) or [mesh, x0, x1, y0, y1] to break only that slice of it (unit-cube coords, -0.5..0.5)
+function breakBlocks(root, items, ix, iy, push = 0.02) {
+  root.updateMatrixWorld();
+  items = items.map(it => it.isMesh ? [it, -0.5, 0.5, -0.5, 0.5] : it);
+  const dims = ([m, x0, x1, y0, y1], c) => { m.matrixWorld.decompose(_bc, _bq, _bs); return [Math.max(1, Math.round(_bs.x * (x1 - x0) / c)), Math.max(1, Math.round(_bs.y * (y1 - y0) / c)), Math.max(1, Math.round(_bs.z / c))]; };
+  const cells = c => items.reduce((n, it) => { const [a, b, d] = dims(it, c); return n + a * b * d; }, 0);
+  let cell = CPX * K, n = cells(cell);
+  for (let i = 0; i < 4 && n > BREAK_MAX; i++) { cell *= Math.sqrt(n / BREAK_MAX); n = cells(cell); } // keep the debris inside the pool
+  for (const it of items) {
+    const [m, x0, x1, y0, y1] = it, [nx, ny, nz] = dims(it, cell); // dims leaves the mesh's world size in _bs
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {
+      _bo.set(x0 + (i + 0.5) / nx * (x1 - x0), y0 + (j + 0.5) / ny * (y1 - y0), (k + 0.5) / nz - 0.5).applyMatrix4(m.matrixWorld); // cell centre in world
+      const dx = _bo.x - ix, dy = _bo.y - iy * 0.5, dz = _bo.z, d = Math.hypot(dx, dy, dz) + 0.15, f = 0.05 / d;
+      emit({
+        life: 120 + rand() * 60, p: _bo,
+        v: _v.set(push + dx * f + rand() * 0.03, 0.03 + Math.max(0, dy) * f + rand() * 0.06, dz * f + (rand() - 0.5) * 0.07),
+        s: _s.set(_bs.x * (x1 - x0) / nx, _bs.y * (y1 - y0) / ny, _bs.z / nz).multiplyScalar(0.92), // small gap so the grid reads as separate blocks
+        g: 0.006, drag: 0.985, spin: 0.35, settle: true, shadow: true, color: m.material.color, rot: _bc.set(0, root.rotation.y, root.rotation.z), // start on the grid
+      });
+    }
+  }
+}
+function shatter(o) { // obstacle smashed by the shield
+  breakBlocks(o.group, o.group.children.filter(m => m.isMesh && m.visible), (o.x - CX) * K, Math.max(0.2, -P.y * K + 0.35));
+  scene.remove(o.group); o.dead = true;
+}
+
+function stepConfetti() { // steps every particle (name kept from the original game)
+  if (bursts.length) bursts = bursts.filter(b => b.at > frame || (fireBurst(b.dir), false));
+  const scrollV = state === 'play' ? speed * K : 0;
+  for (let i = 0; i < FX_N; i++) {
+    const b = fx[i];
+    if (b.life <= 0) {
+      if (!b.dead) { b.dead = true; fxMesh.setMatrixAt(i, ZERO); }
+      continue;
+    }
+    b.life--;
+    b.v.y -= b.g; b.v.multiplyScalar(b.drag); // gravity + air drag so they flutter down
+    if (b.flutter) { b.v.x += Math.sin(b.life * 0.15 + i) * b.flutter; b.v.z += Math.cos(b.life * 0.11 + i) * b.flutter * 0.5; }
+    b.p.add(b.v);
+    const floor = Math.min(b.s.x, b.s.y, b.s.z) / 2 + 0.004;
+    if (b.settle && b.p.y < floor) { b.p.y = floor; b.v.set(0, 0, 0); b.w.set(0, 0, 0); } // settle on the ground
+    b.p.x -= scrollV;                                                                 // landed pieces scroll away with the ground
+    b.r.x += b.w.x; b.r.y += b.w.y; b.r.z += b.w.z;
+    dummy.position.copy(b.p); dummy.rotation.copy(b.r);
+    dummy.scale.copy(b.s).multiplyScalar(Math.min(1, b.life / 15));
+    dummy.updateMatrix();
+    fxMesh.setMatrixAt(i, dummy.matrix);
+  }
+  fxMesh.instanceMatrix.needsUpdate = true;
+  if (fxColorDirty) { fxMesh.instanceColor.needsUpdate = true; fxColorDirty = false; }
+}
+
+// ---------- Glow sprites (honest stand-in for bloom): additive soft points, sized in world units ----------
+const glowU = { uPx: { value: 500 }, uTime: RTU.uTime, uGlowK: { value: 0.6 } };
+const glowMat = new THREE.ShaderMaterial({
+  uniforms: glowU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `attribute vec3 aColor; attribute float aSize; uniform float uPx, uTime, uGlowK; varying vec3 vC;
+    void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      float tw = 0.85 + 0.15 * sin(uTime * 2.3 + position.x * 3.1 + position.y);
+      gl_PointSize = aSize * tw * uPx / -mv.z; vC = aColor * uGlowK * smoothstep(90.0, 35.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vC; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
+    gl_FragColor = vec4(vC * exp(-d * d * 5.0) * (1.0 - d), 1.0); }`,
+});
+function glowPoints(n) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n), 1));
+  const p = new THREE.Points(g, glowMat); p.frustumCulled = false;
+  return p;
+}
+const dynGlow = glowPoints(200); // rewritten every frame: sparks, power-ups, crystal obstacles
+scene.add(dynGlow);
+let dynN = 0;
+function dynPoint(x, y, z, c, size) {
+  if (dynN >= 200) return;
+  const a = dynGlow.geometry.attributes;
+  a.position.setXYZ(dynN, x, y, z); a.aColor.setXYZ(dynN, c.r, c.g, c.b); a.aSize.setX(dynN, size); dynN++;
+}
+
+// ---------- Weather + ambient particles: fully on the GPU, positions come from time and scroll ----------
+function seedGeo(n, perVertex = 1) {
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(n * perVertex * 3), end = new Float32Array(n * perVertex);
+  for (let i = 0; i < n; i++) { const s = [rand(), rand(), rand()]; for (let e = 0; e < perVertex; e++) { pos.set(s, (i * perVertex + e) * 3); end[i * perVertex + e] = e; } }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+  return g;
+}
+const rainU = { uTime: RTU.uTime, uScroll: RTU.uScroll, uAmt: { value: 0 }, uCenter: { value: new V3() } };
+const rain = new THREE.LineSegments(seedGeo(2600, 2), new THREE.ShaderMaterial({
+  uniforms: rainU, transparent: true, depthWrite: false,
+  vertexShader: `attribute float aEnd; uniform float uTime, uScroll, uAmt; uniform vec3 uCenter; varying float vA;
+    void main() { vec3 s = position, p;
+      p.x = mod(s.x * 40.0 - uScroll - uTime * 3.0, 40.0) - 14.0 + uCenter.x;
+      p.y = mod(s.y * 14.0 - uTime * 15.0, 14.0);
+      p.z = s.z * 20.0 - 14.0;
+      p += aEnd * vec3(0.1, 0.5, 0.0);   // streak back along the drop's path
+      vA = uAmt * step(fract(s.x * 91.7 + s.z * 13.1), uAmt);
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+  fragmentShader: `varying float vA; void main() { gl_FragColor = vec4(0.78, 0.85, 0.97, 0.32 * vA); }`,
+}));
+rain.frustumCulled = false;
+scene.add(rain);
+function motes(kind, n) { // 0 desert dust, 1 crystal sparkles, 2 fireflies, 3 snowflakes
+  const u = { uTime: RTU.uTime, uScroll: RTU.uScroll, uAmt: { value: 0 }, uCenter: { value: new V3() }, uPx: glowU.uPx };
+  const m = new THREE.Points(seedGeo(n), new THREE.ShaderMaterial({
+    uniforms: u, transparent: true, depthWrite: false, blending: kind === 3 ? THREE.NormalBlending : THREE.AdditiveBlending, defines: { KIND: kind }, // snow: additive white vanishes on a pale sky
+    vertexShader: `uniform float uTime, uScroll, uAmt, uPx; uniform vec3 uCenter; varying vec3 vC; varying float vA;
+      void main() { vec3 s = position, p; float size;
+      #if KIND == 0
+        p = vec3(mod(s.x * 40.0 - uScroll - uTime * 7.0 * (0.6 + s.y), 40.0) - 12.0 + uCenter.x, 0.1 + s.y * s.y * 4.0 + sin(uTime * 2.0 + s.z * 30.0) * 0.2, s.z * 20.0 - 14.0);
+        vC = vec3(0.55, 0.42, 0.3); size = 0.09; vA = 0.8;
+      #elif KIND == 1
+        p = vec3(mod(s.x * 40.0 - uScroll, 40.0) - 12.0 + uCenter.x, mod(s.y * 6.0 + uTime * 0.3 * (0.5 + s.z), 6.0), s.z * 20.0 - 14.0);
+        vC = mix(vec3(0.43, 0.9, 1.0), vec3(0.85, 0.5, 1.0), step(0.5, fract(s.x * 7.3))); size = 0.12;
+        vA = 0.5 + 0.5 * sin(uTime * 4.0 + s.x * 50.0);
+      #elif KIND == 2
+        p = vec3(mod(s.x * 40.0 - uScroll, 40.0) - 12.0 + uCenter.x + sin(uTime * 0.7 + s.y * 20.0) * 0.6,
+                 0.4 + s.y * 2.8 + sin(uTime * 1.1 + s.z * 15.0) * 0.35, s.z * 18.0 - 14.0 + cos(uTime * 0.5 + s.x * 9.0) * 0.5);
+        vC = vec3(0.85, 1.0, 0.45); size = 0.2; vA = smoothstep(0.2, 1.0, sin(uTime * 1.6 + s.x * 40.0) * 0.5 + 0.5);
+      #elif KIND == 3
+        p = vec3(mod(s.x * 40.0 - uScroll - uTime * 1.2, 40.0) - 12.0 + uCenter.x + sin(uTime * 1.3 + s.y * 20.0) * 0.3,
+                 mod(s.y * 9.0 - uTime * (0.7 + s.z * 0.5), 9.0), s.z * 20.0 - 14.0 + cos(uTime * 0.9 + s.x * 17.0) * 0.2);
+        vC = vec3(1.0); size = 0.09 + fract(s.z * 37.0) * 0.08; vA = 0.95;
+      #endif
+        vA *= step(fract(s.x * 53.1 + s.z * 7.7), uAmt);
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        gl_PointSize = size * uPx / -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec3 vC; varying float vA; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
+      float a = (1.0 - d);
+      #if KIND == 3
+        gl_FragColor = vec4(vC, smoothstep(0.0, 0.6, a) * vA);
+      #else
+        gl_FragColor = vec4(vC * a * a * vA, 1.0);
+      #endif
+      }`,
+  }));
+  m.frustumCulled = false; scene.add(m);
+  return u;
+}
+const dustU = motes(0, 900), sparkU = motes(1, 500), fireU = motes(2, 160), snowU = motes(3, 1400);
+
+// ---------- Scenery: instanced voxel props generated ahead of the run, per biome ----------
+const sceneryG = new THREE.Group();
+scene.add(sceneryG);
+function voxBatch(n, flags) {
+  const m = new THREE.InstancedMesh(cube, patch(new THREE.MeshStandardMaterial({ roughness: flags.glow ? 0.2 : 0.85, metalness: flags.glow ? 0.1 : 0 }), flags), n);
+  m.frustumCulled = false;
+  for (let i = 0; i < n; i++) { m.setMatrixAt(i, ZERO); m.setColorAt(i, WHITE); }
+  sceneryG.add(m);
+  return { m, head: 0, dirty: false };
+}
+const VOX = { rock: voxBatch(4000, {}), leaf: voxBatch(5000, { sway: true }), glow: voxBatch(1500, { glow: true }) };
+const staticGlow = glowPoints(1400); sceneryG.add(staticGlow);
+let glowHead = 0, glowDirty = false;
+let rtProps = [];
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+// one voxel: bottom-centre at (sd, y, z) in scroll space; o.sway / o.glow pick the batch
+function vb(sd, y, z, w, h, d, hex, o = {}) {
+  const b = o.glow ? VOX.glow : o.sway ? VOX.leaf : VOX.rock, i = b.head;
+  b.head = (i + 1) % b.m.count; b.dirty = true;
+  _c.set(hex).offsetHSL((rand() - 0.5) * 0.02, 0, (rand() - 0.5) * (o.jit ?? 0.06));
+  _q.setFromEuler(_e.set(0, o.ry || 0, o.rz || 0));
+  _m.compose(_p.set(sd, y + h / 2, z), _q, _s.set(w, h, d));
+  b.m.setMatrixAt(i, _m); b.m.setColorAt(i, _c);
+  if (Math.abs(z) < 4.6 && !o.rz && !o.ry && Math.max(w, h, d) > 0.15) rtProps.push([sd, y + h / 2, z, w / 2, h / 2, d / 2, packCol(_c), o.glow ? 1 : 0]);
+}
+function gp(sd, y, z, hex, size) {
+  const a = staticGlow.geometry.attributes, i = glowHead; glowHead = (i + 1) % 1400; glowDirty = true;
+  _c.set(hex); a.position.setXYZ(i, sd, y, z); a.aColor.setXYZ(i, _c.r, _c.g, _c.b); a.aSize.setX(i, size);
+}
+
+const LEAVES = ['#e2702a', '#f39a3a', '#c4522a', '#f6b84b', '#d9582f'];
+const P_FOREST = {
+  tree(sd, z, y, s) {
+    vb(sd, y, z, 0.28 * s, 1.35 * s, 0.28 * s, '#6b4423');
+    const cw = 1.5 * s;
+    vb(sd, y + 1.05 * s, z, cw, 0.75 * s, cw, pick(LEAVES), { sway: true });
+    vb(sd + (rand() - 0.5) * 0.3 * s, y + 1.7 * s, z, cw * 0.72, 0.6 * s, cw * 0.72, pick(LEAVES), { sway: true });
+    vb(sd + 0.38 * s, y + 0.95 * s, z + 0.32 * s, cw * 0.5, 0.45 * s, cw * 0.5, pick(LEAVES), { sway: true });
+    if (rand() < 0.35) { // enchanted lantern fruit
+      const lx = sd - 0.45 * s, ly = y + 0.9 * s, lz = z + cw * 0.42;
+      vb(lx, ly, lz, 0.12 * s, 0.15 * s, 0.12 * s, '#ffcf6e', { glow: true });
+      gp(lx, ly + 0.08 * s, lz, '#ffae4a', 0.9 * s);
+    }
+  },
+  mushroom(sd, z, y, s) {
+    vb(sd, y, z, 0.12 * s, 0.28 * s, 0.12 * s, '#efe2c8');
+    vb(sd, y + 0.26 * s, z, 0.44 * s, 0.14 * s, 0.44 * s, rand() < 0.5 ? '#d9482a' : '#ff7a3c', { glow: rand() < 0.4 });
+    if (rand() < 0.4) gp(sd, y + 0.3 * s, z, '#ff8a4a', 0.7 * s);
+  },
+};
+function tufts(sd, z, y, cols, glow) {
+  for (let i = 0; i < 3; i++) vb(sd + (rand() - 0.5) * 0.3, y, z + (rand() - 0.5) * 0.3, 0.04, 0.1 + rand() * 0.16, 0.04, pick(cols), { sway: true, glow });
+}
+function rocks(sd, z, y, col, s = 1) {
+  vb(sd, y - 0.05, z, (0.4 + rand() * 0.4) * s, (0.2 + rand() * 0.25) * s, (0.4 + rand() * 0.3) * s, col);
+  if (rand() < 0.5) vb(sd + 0.3 * s, y - 0.05, z + 0.2, 0.22 * s, 0.14 * s, 0.22 * s, col);
+}
+const PROPS = {
+  forest(sd, z, y, front, far) {
+    if (front) return rand() < 0.7 ? tufts(sd, z, y, ['#b08a3a', '#c99a45', '#8a7a32']) : P_FOREST.mushroom(sd, z, y, 0.6 + rand() * 0.4);
+    const r = rand();
+    if (r < 0.62) P_FOREST.tree(sd, z, y, 0.8 + rand() * 0.8 + far * 1.1);
+    else if (r < 0.8) { vb(sd, y, z, 0.7, 0.42, 0.6, pick(['#c4522a', '#e2702a', '#8a3a1a']), { sway: true }); vb(sd + 0.2, y + 0.3, z, 0.42, 0.3, 0.4, pick(LEAVES), { sway: true }); }
+    else if (r < 0.93) P_FOREST.mushroom(sd, z, y, 1 + rand() * 1.4);
+    else rocks(sd, z, y, '#7d6a58', 1 + far);
+  },
+  crystal(sd, z, y, front, far) {
+    if (front) return rand() < 0.6 ? tufts(sd, z, y, ['#6ee7ff', '#c77dff'], true) : rocks(sd, z, y, '#2f2c4a', 0.6);
+    const r = rand(), s = 0.7 + rand() * 0.8 + far * 1.4;
+    if (r < 0.55) {
+      const col = pick(['#6ee7ff', '#c77dff', '#8fb3ff', '#ff8ad8']), n = 3 + rand() * 4 | 0;
+      vb(sd, y - 0.1, z, 0.9 * s, 0.25 * s, 0.7 * s, '#2b2945');
+      for (let i = 0; i < n; i++) {
+        const w = (0.12 + rand() * 0.16) * s;
+        vb(sd + (rand() - 0.5) * 0.8 * s, y - 0.15, z + (rand() - 0.5) * 0.6 * s, w, (0.4 + rand() * 1.8) * s, w, col, { glow: true, rz: (rand() - 0.5) * 0.9, ry: rand() * 1.5 });
+      }
+      gp(sd, y + 0.6 * s, z, col, 2.2 * s);
+    } else if (r < 0.85) {
+      vb(sd, y - 0.1, z, 0.6 * s, (1 + rand() * 2.2) * s * (0.35 + far), 0.6 * s, '#3a365e'); // short near the track so they don't wall off the view
+      vb(sd + 0.3 * s, y - 0.1, z + 0.1, 0.4 * s, (0.5 + rand()) * s, 0.4 * s, '#2f2c4a');
+    } else rocks(sd, z, y, '#2f2c4a', 1 + far);
+  },
+  desert(sd, z, y, front, far) {
+    if (front) return rand() < 0.5 ? rocks(sd, z, y, '#b89a70', 0.5) : tufts(sd, z, y, ['#a89a5a', '#8a7a42']);
+    const r = rand(), s = 0.8 + rand() * 0.6 + far * 0.8;
+    if (r < 0.35) { // cactus, same style as the obstacle
+      vb(sd, y, z, 0.24 * s, 1.1 * s, 0.32 * s, '#3f8a55', { jit: 0.1 });
+      vb(sd - 0.24 * s, y + 0.45 * s, z, 0.12 * s, 0.36 * s, 0.22 * s, '#3f8a55');
+      vb(sd + 0.24 * s, y + 0.3 * s, z, 0.12 * s, 0.4 * s, 0.22 * s, '#3f8a55');
+    } else if (r < 0.58 && far > 0.45) { // mesa
+      const w = 3 + rand() * 5, h = 2.5 + rand() * 4.5, d = 2 + rand() * 3;
+      vb(sd, y - 0.5, z, w, h, d, '#c4703c', { jit: 0.04 });
+      vb(sd, y + h - 0.5, z, w * 0.85, 0.35, d * 0.85, '#e09a5a');
+      vb(sd + w * 0.1, y - 0.5, z + d * 0.5, w * 0.6, h * 0.45, 0.05, '#a95a30');
+    } else if (r < 0.72) { // rune stone, glowing glyph
+      vb(sd, y - 0.05, z, 0.45 * s, 1.1 * s, 0.3 * s, '#cdb489');
+      vb(sd, y + 0.5 * s, z + 0.16 * s, 0.16 * s, 0.22 * s, 0.02, '#7fe9ff', { glow: true });
+      gp(sd, y + 0.6 * s, z + 0.2 * s, '#7fe9ff', 0.8 * s);
+    } else rocks(sd, z, y, '#b0946a', 1 + far);
+  },
+  isles(sd, z, y, front, far) {
+    if (front) {
+      tufts(sd, z, y, ['#6fae4a', '#8cc45a', '#4f8a3a']);
+      if (rand() < 0.4) vb(sd + 0.1, y + 0.12, z, 0.07, 0.07, 0.07, pick(['#ffffff', '#ffb3d1', '#ffe27a']), { sway: true });
+      return;
+    }
+    const r = rand(), s = 0.8 + rand() * 0.7 + far * 1;
+    if (r < 0.5) {
+      vb(sd, y, z, 0.22 * s, 1.2 * s, 0.22 * s, '#6b4423');
+      vb(sd, y + 1.0 * s, z, 1.2 * s, 0.9 * s, 1.2 * s, pick(['#4f9a3a', '#6fbe4a', '#3f8a35']), { sway: true });
+      vb(sd + 0.1 * s, y + 1.7 * s, z, 0.7 * s, 0.5 * s, 0.7 * s, '#7fce5a', { sway: true });
+    } else if (r < 0.7) { // broken ruin
+      const h = (0.8 + rand() * 1.6) * s;
+      vb(sd, y - 0.05, z, 0.4 * s, h, 0.4 * s, '#b7ae9c'); vb(sd, y + h - 0.05, z, 0.5 * s, 0.14 * s, 0.5 * s, '#d1c8b4');
+    } else if (r < 0.85) vb(sd, y, z, 0.8 * s, 0.45 * s, 0.7 * s, '#5a9a42', { sway: true });
+    else rocks(sd, z, y, '#8d8577', 1 + far);
+  },
+};
+PROPS.rings = (sd, z, y, front, far) => {
+  const ICE = ['#cfe9f5', '#b8dcec', '#e8f4fa'], ROCK = ['#8a8274', '#a39a8a', '#6e675c'];
+  if (front) return rocks(sd, z, y, pick(rand() < 0.5 ? ICE : ROCK), 0.5);
+  const r = rand(), s = 0.6 + rand() * 0.8 + far * 1.6;
+  if (r < 0.45) { // ring chunks: tumbled, some hovering just above the ring
+    const lift = rand() < 0.4 ? 0.4 + rand() * 1.8 * (0.3 + far) : 0;
+    vb(sd, y + lift - 0.1, z, (0.4 + rand() * 0.8) * s, (0.3 + rand() * 0.6) * s, (0.4 + rand() * 0.7) * s, pick(rand() < 0.5 ? ICE : ROCK), { rz: (rand() - 0.5) * 0.8, ry: rand() * 3 });
+  } else if (r < 0.7) { // ice crystals
+    const n = 2 + rand() * 3 | 0;
+    for (let i = 0; i < n; i++) vb(sd + (rand() - 0.5) * 0.6 * s, y - 0.1, z + (rand() - 0.5) * 0.5 * s, 0.14 * s, (0.5 + rand() * 1.3) * s, 0.14 * s, '#9fe6ff', { glow: true, rz: (rand() - 0.5) * 0.7, ry: rand() * 2 });
+    gp(sd, y + 0.5 * s, z, '#9fe6ff', 1.6 * s);
+  } else if (r < 0.8 && far > 0.3) { // antenna mast with a red light
+    vb(sd, y, z, 0.12, 2.4 * s, 0.12, '#9aa4b0'); vb(sd, y + 2.4 * s, z, 0.18, 0.18, 0.18, '#ff4a4a', { glow: true });
+    gp(sd, y + 2.5 * s, z, '#ff4a4a', 1.2);
+  } else vb(sd, y - 0.15, z, (0.6 + rand()) * s, 0.25 * s, (0.6 + rand()) * s, pick(ROCK)); // flat dust drift
+};
+function placeProp(sd) {
+  const k = Math.floor(sd / BIOME_LEN + 0.5), t = smooth(-8, 8, sd - k * BIOME_LEN);
+  const bi = rand() < t ? mod4(k) : mod4(k - 1); // props of both worlds mingle across the boundary
+  const front = rand() < 0.24;
+  const z = front ? 2.3 + rand() * 2.8 : -(3.3 + Math.pow(rand(), 1.4) * 28);
+  PROPS[BIOMES[bi].key](sd, z, hillH(sd, z), front, smooth(5, 25, -z));
+}
+
+// Floating islands with waterfalls (own groups, so they can bob)
+const waterMat = new THREE.ShaderMaterial({
+  uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+  vertexShader: `#include <fog_pars_vertex>
+    varying vec2 vUv; void main() { vUv = uv; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+    }`,
+  fragmentShader: `#include <fog_pars_fragment>
+    uniform float uTime; varying vec2 vUv;
+    float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main() { vec2 g = vec2(vUv.x * 14.0, vUv.y * 5.0 + uTime * 3.0); float s = smoothstep(0.35, 1.0, h(floor(g)));
+      float edge = smoothstep(0.0, 0.15, vUv.x) * smoothstep(1.0, 0.85, vUv.x);
+      gl_FragColor = vec4(mix(vec3(0.55, 0.78, 0.95), vec3(1.0), s), (0.55 + 0.4 * s) * edge * smoothstep(0.0, 0.06, vUv.y));
+    #include <fog_fragment>
+    }`,
+});
+waterMat.uniforms.uTime = RTU.uTime;
+const planeGeo = new THREE.PlaneGeometry(1, 1);
+const islands = [];
+function spawnIsland(sd) {
+  const g = new THREE.Group(), z = -(16 + rand() * 18), y = 4.5 + rand() * 4, w = 3 + rand() * 4, d = 2.5 + rand() * 2.5;
+  const add = (x, yy, zz, bw, bh, bd, c) => { const m = new THREE.Mesh(cube, mat(c, 0.9)); m.position.set(x, yy, zz); m.scale.set(bw, bh, bd); g.add(m); };
+  add(0, 0, 0, w, 0.45, d, 0x6fae4a);
+  add(0, -0.6, 0, w * 0.92, 0.8, d * 0.9, 0x8a6a44);
+  add(0.2, -1.4, 0, w * 0.62, 0.9, d * 0.62, 0x7a5a3a);
+  add(-0.1, -2.2, 0.1, w * 0.34, 0.8, d * 0.34, 0x6a4c30);
+  add(0.1, -2.8, 0, w * 0.14, 0.6, d * 0.14, 0x5a3f28);
+  const tx = (rand() - 0.5) * w * 0.5;
+  add(tx, 0.75, 0, 0.22, 1.1, 0.22, 0x6b4423); add(tx, 1.5, 0, 1.2, 0.7, 1.2, 0x4f9a3a); add(tx, 2.0, 0, 0.8, 0.5, 0.8, 0x6fbe4a);
+  if (rand() < 0.8) {
+    const gy = hillH(sd + w * 0.25, z + d / 2), h = y + 0.2 - gy, wf = new THREE.Mesh(planeGeo, waterMat);
+    wf.scale.set(0.5 + rand() * 0.4, h, 1); wf.position.set(w * 0.25, 0.2 - h / 2, d / 2 + 0.03);
+    g.add(wf);
+    gp(sd + w * 0.25, gy + 0.3, z + d / 2 + 0.2, '#d8f2ff', 2.4);
+  }
+  g.position.set(sd, y, z);
+  g.userData = { y, ph: rand() * 6.28 };
+  sceneryG.add(g); islands.push(g);
+}
+// Birds that overtake you in the forest and the isles
+const birds = Array.from({ length: 5 }, () => {
+  const g = new THREE.Group(), body = new THREE.Mesh(cube, mat(0x3a2a22, 0.8));
+  body.scale.set(0.22, 0.08, 0.09); g.add(body);
+  const wings = [1, -1].map(sz => { const pv = new THREE.Group(), w = new THREE.Mesh(cube, mat(0x4a3a30, 0.8)); w.scale.set(0.1, 0.02, 0.24); w.position.z = 0.13 * sz; pv.add(w); g.add(pv); return pv; });
+  g.visible = false; scene.add(g);
+  return { g, wings, v: 0 };
+});
+
+const gen = { x: -40, island: 0 };
+function genScenery() {
+  if (gen.x > scroll + 80) return;
+  while (gen.x < scroll + 88) {
+    gen.x += 0.3 + rand() * 0.45;
+    placeProp(gen.x);
+    if (BIOMES[biomeAt(gen.x)].key === 'isles' && gen.x > gen.island) { spawnIsland(gen.x + rand() * 4); gen.island = gen.x + 14 + rand() * 12; }
+  }
+  for (const b of Object.values(VOX)) if (b.dirty) { b.m.instanceMatrix.needsUpdate = true; b.m.instanceColor.needsUpdate = true; b.dirty = false; }
+  if (glowDirty) { for (const k of ['position', 'aColor', 'aSize']) staticGlow.geometry.attributes[k].needsUpdate = true; glowDirty = false; }
+  rtProps = rtProps.filter(b => b[0] > scroll - 40);
+  for (let i = islands.length - 1; i >= 0; i--) if (islands[i].position.x < scroll - 45) { sceneryG.remove(islands[i]); islands.splice(i, 1); }
+}
+
+// ---------- Pickups: tokens (score + multiplier) and power-ups ----------
+const GEM_N = 90;
+// token pickup: the same twelve-arm starburst as the story's tokens, merged into one geometry so all pickups stay one instanced draw
+const TOKEN_ARMS = [1, 0.8, 0.94, 0.76, 1, 0.86, 0.9, 0.78, 0.97, 0.82, 0.92, 0.8];
+function tokenGeometry(d) { // d = diameter
+  const parts = TOKEN_ARMS.map((len, i) => { const a = i / 12 * Math.PI * 2 + 0.12;
+    return new THREE.BoxGeometry(len * d / 2, d * 0.1, d * 0.12).rotateZ(a).translate(Math.cos(a) * len * d / 4, Math.sin(a) * len * d / 4, 0); });
+  parts.push(new THREE.BoxGeometry(d * 0.3, d * 0.3, d * 0.14).rotateZ(0.4));
+  const flat = parts.map(g => g.toNonIndexed()), out = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal']) out.setAttribute(k, new THREE.BufferAttribute(new Float32Array(flat.flatMap(g => [...g.attributes[k].array])), 3));
+  return out;
+}
+const gemMesh = new THREE.InstancedMesh(tokenGeometry(0.32),
+  patch(new THREE.MeshStandardMaterial({ color: 0xda7756, emissive: 0xc0532f, emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.1 }), { rt: false }), GEM_N);
+gemMesh.frustumCulled = false; gemMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+for (let i = 0; i < GEM_N; i++) gemMesh.setMatrixAt(i, ZERO);
+scene.add(gemMesh);
+let gems = [], power = null;
+const GEM_GLOW = new THREE.Color('#e8845e'), HAZ_JUMP = new THREE.Color('#ff4f2e'), HAZ_SLIDE = new THREE.Color('#ffd166');
+const POWER = {
+  shield: { color: 0x6bc4ff, label: 'SHIELD' },
+  magnet: { color: 0xff5d6c, label: 'MAGNET', dur: 600 },
+  double: { color: 0xffd166, label: '2× SCORE', dur: 600 },
+  bike: { color: 0x29e0ff, label: 'BIKE', dur: 540 }, // 9 s: faster, and he rams straight through obstacles
+};
+// Clawd's bike: an original voxel e-bike, world-aligned (travel = +x) so it reads in every view; layer 1 like Clawd (first person hides it)
+const bikeG = new THREE.Group(), bikeWheels = [];
+{
+  const b = (c, x, y, z, w, h, d, glow, parent = bikeG) => { const m = new THREE.Mesh(cube, mat(c, 0.4, glow)); m.position.set(x, y, z); m.scale.set(w, h, d); m.layers.set(1); parent.add(m); return m; };
+  for (const x of [-0.8, 0.82]) { // wheels: two crossed squares read as a chunky round tyre; spun in poseClawd
+    const w = new THREE.Group(); w.position.set(x, 0.19, 0); bikeG.add(w); bikeWheels.push(w);
+    b(0x16161b, 0, 0, 0, 0.36, 0.36, 0.14, false, w); b(0x16161b, 0, 0, 0, 0.36, 0.36, 0.14, false, w).rotation.z = Math.PI / 4;
+    b(0xc8ccd6, 0, 0, 0, 0.12, 0.12, 0.16, false, w); b(0x29e0ff, 0, 0, 0, 0.3, 0.03, 0.15, true, w);
+  }
+  b(0x1f6fe0, 0, 0.3, 0, 1.5, 0.16, 0.3);                       // frame / battery
+  b(0x29e0ff, 0, 0.3, 0.16, 1.3, 0.04, 0.02, true); b(0x29e0ff, 0, 0.3, -0.16, 1.3, 0.04, 0.02, true); // glowing side strips
+  b(0x1c1c22, -0.15, 0.42, 0, 0.5, 0.06, 0.32);                   // seat
+  b(0x1f6fe0, 0.8, 0.3, 0, 0.07, 0.42, 0.08); b(0x1f6fe0, -0.72, 0.25, 0, 0.3, 0.05, 0.08); // forks / swingarm
+  b(0x1f6fe0, 0.72, 0.6, 0, 0.07, 0.5, 0.07); b(0x29e0ff, 0.68, 0.44, 0, 0.22, 0.12, 0.2, true); // fairing                     // steering column
+  b(0x2a2a30, 0.66, 0.84, 0, 0.07, 0.07, 0.66);                    // handlebar
+  b(0xfff4c2, 0.8, 0.55, 0, 0.06, 0.1, 0.14, true).userData.noRT = true; // headlight
+  b(0xff3b5c, -0.78, 0.4, 0, 0.04, 0.06, 0.12, true).userData.noRT = true; // tail light
+  bikeG.visible = false; scene.add(bikeG);
+}
+for (const [k, p] of Object.entries(POWER)) {
+  const g = new THREE.Group(), m = { color: p.color, emissive: p.color, emissiveIntensity: 0.8, roughness: 0.3 };
+  g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 0), patch(new THREE.MeshStandardMaterial(m), { rt: false })));
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.045, 8, 40), patch(new THREE.MeshStandardMaterial(m), { rt: false })));
+  if (k === 'double') g.children[0].scale.set(1.2, 1.2, 1.2);
+  g.scale.setScalar(2.3); // was easy to miss next to the scenery
+  g.visible = false; scene.add(g);
+  p.group = g; p.c = new THREE.Color(p.color); p.key = k;
+}
+// a soft light pillar from the road up to the floating power-up, so it reads from far off in every view
+const powerBeam = new THREE.Mesh(cube, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+powerBeam.userData.noRT = true; powerBeam.visible = false; scene.add(powerBeam);
+const spawnGem = (x, y) => gems.length < GEM_N && gems.push({ x, y, alive: true });
+function clearPickups() { gems = []; if (power) POWER[power.kind].group.visible = false; power = null; }
+const mult = () => Math.min(5, 1 + Math.floor(run.combo / 8)) * (run.double > 0 ? 2 : 1);
+
+// ---------- Fair pattern generator with difficulty that adapts to recent runs ----------
+function spawnPattern() {
+  const sd = scroll + (SPAWN_X - CX) * K, bi = BIOMES[biomeAt(sd)];
+  const d = Math.min(1, score / 2500), air = AIR / gravAt(sd); // low gravity = longer air time
+  const ok = k => !(k === 'tall' && score < 600) && !(k === 'highbug' && score < 1200) && !(OVERHEAD.has(k) && score < 150 && !kingE);
+  const lows = bi.obstacles.filter(k => !OVERHEAD.has(k) && k !== 'highbug' && ok(k));
+  const highs = bi.obstacles.filter(k => OVERHEAD.has(k) && ok(k));
+  const add = (k, x) => { const o = makeObstacle(k, x); obstacles.push(o); return o; };
+  const arc = o => { const c = o.x + o.w / 2, top = o.h + (o.tall ? 30 : 40); for (let i = -2; i <= 2; i++) spawnGem(c + i * 28 * speed / 7, top - i * i * 7); };
+  const under = o => { for (let x = o.x - 40; x < o.x + o.w + 40; x += 30) spawnGem(x, 12); };
+  let x = SPAWN_X, len;
+  const r = rand();
+  if (kingE > 0.5 && boss === BOSSES.king && r < 0.3) len = add('pit', x).w;                   // the chase tears the road open: jump the gap
+  else if (r < 0.12) {                                                     // open ground: a wavy line of tokens
+    for (let i = 0; i < 7; i++) spawnGem(x + i * 36, 18 + Math.sin(i * 0.9) * 8);
+    len = 7 * 36;
+  } else if (r < 0.12 + 0.3 * d && lows.length > 1) {                 // two jumps
+    const a = add(pick(lows), x), gap = a.w + speed * (air + 14);
+    const b = add(pick(lows.filter(k => k !== 'tall')), x + gap);
+    if (rand() < 0.5) arc(b);
+    len = gap + b.w;
+  } else if (r < 0.12 + 0.5 * d && lows.length && highs.length) {     // jump, land, slide
+    const a = add(pick(lows.filter(k => k !== 'tall')), x), gap = a.w + speed * (air + 18);
+    const b = add(pick(highs), x + gap);
+    under(b);
+    len = gap + b.w;
+  } else {                                                            // single
+    const high = highs.length && rand() < 0.3, kind = high ? pick(highs) : (score > 1200 && bi.key === 'desert' && rand() < 0.12 ? 'highbug' : pick(lows));
+    const o = add(kind, x);
+    if (o.tall && !run.holdHint) { run.holdHint = true; hint('HOLD JUMP TO LEAP HIGHER', 2600); }
+    if (o.high && !run.highHint) { run.highHint = true; hint("DON'T JUMP: STAY LOW", 2400); }
+    if (rand() < 0.5) (o.overhead ? under : o.high ? () => {} : arc)(o);
+    len = o.w;
+  }
+  const gap = speed * (air + 22 + rand() * (85 - 45 * d));
+  const firstBike = !run.bikeGiven && score > 120 && !power; // every run: one guaranteed bike early, so players find it
+  if (firstBike || (score > 200 && !power && rand() < 0.08)) {
+    const kinds = Object.keys(POWER).filter(k => !(k === 'shield' && run.shield));
+    power = { kind: firstBike ? 'bike' : pick(kinds), x: x + len + gap * 0.5, y: 96 }; // higher: clear of the clutter, a hop still reaches it
+    if (power.kind === 'bike' && !run.bikeGiven) { run.bikeGiven = true; hint('BIKE AHEAD · GRAB IT!', 2400); }
+    POWER[power.kind].group.visible = true;
+  }
+  return len + gap;
+}
+
+// ---------- Run state ----------
+function newRun() {
+  const avg = stats.recent.length ? stats.recent.reduce((a, b) => a + b, 0) / stats.recent.length : 600;
+  return {
+    base: 7, dda: clamp(0.75 + avg / 4000, 0.75, 1.15), // newer players ramp up slower, strong players faster
+    gap: 0, gems: 0, combo: 0, bestCombo: 0, close: 0, slides: 0, biomes: new Set([biomeAt(scroll)]), shieldHits: 0,
+    kingAt: 100 + rand() * 500, slowAt: 0, nights: 0, sawNight: false, shield: false, magnet: 0, double: 0, bike: 0, invuln: 0, newAch: [], dist: 0, walk: 0, lastMult: 1, newBest: false,
+  };
+}
+let brokenParts = []; // Clawd's parts knocked off in the crash
+function reset() {
+  kingOff();
+  brokenParts.forEach(m => m.visible = true); brokenParts = [];
+  overT = 0; P.y = P.vy = P.buffer = P.kx = P.kv = 0; P.air = false; P.landT = -1; P.duckT = 0; P.holdT = 0;
+  obstacles.forEach(o => scene.remove(o.group)); clearPickups();
+  obstacles = []; bursts = []; speed = 3; score = 0; frame = 0; hitStop = 0; runId++;
+  run = newRun(); run.gap = 30 * 7; // first pattern ~30 frames in, as before
+  state = 'play';
+}
+
+function startRun() {
+  audio.init();
+  reset();
+  ui.show(null);
+  audio.setMusic('play', 0, env.night);
+}
+function jump() {
+  audio.init(); // browsers only allow audio after a user gesture
+  if (ui.cur === 'settings' || ui.cur === 'achievements' || ui.cur === 'wardrobe') return;
+  if (state === 'start' || (state === 'over' && overT > 25)) return startRun();
+  if (state !== 'play') return;
+  P.hold = true;
+  if (!P.air) doJump(); else P.buffer = BUFFER;
+}
+function doJump() {
+  P.vy = -JUMP_V; P.air = true; P.landT = -1; P.holdT = 0;
+  sq.v += 0.09;
+  audio.jump();
+  dust(-0.2, 0, 0, 5, 0.7);
+}
+function land() {
+  const impact = clamp(P.vy / 16, 0, 1);
+  P.y = P.vy = 0; P.air = false;
+  trauma = Math.min(1, trauma + 0.1 + impact * 0.14); // small thump on landing, harder from a fast fall
+  sq.v -= 0.05 + impact * 0.09;
+  dust(0, 0, 0, 6 + impact * 8 | 0, 1 + impact);
+  audio.land(impact);
+  if (P.buffer > 0) { P.buffer = 0; doJump(); } else P.landT = 0;
+}
+function setDuck(on) {
+  if (on && !P.duck && state === 'play' && !P.air) { audio.slide(); sq.v -= 0.06; }
+  P.duck = on;
+}
+
+function update() {
+  frame++;
+  run.base = Math.min(17, run.base + 0.002 * run.dda);
+  speed += (run.base + (run.bike > 0 ? 9 : 0) - speed) * 0.04; // bike: +9 on top of the ramp                 // accelerates off the line, then follows the difficulty ramp
+  run.walk += speed / 7;
+  const prev = Math.floor(score / 100);
+  score += speed / 60 * mult();
+  scroll += speed * K; run.dist += speed * K;
+  if (Math.floor(score / 100) > prev) { bursts.push({ at: frame, dir: 1 }, { at: frame + CONFETTI_DELAY, dir: -1 }); audio.milestone(); }
+  if (run.magnet > 0) run.magnet--;
+  if (run.double > 0) run.double--;
+  if (run.bike > 0 && --run.bike === 0) { audio.rev(false); dust(P.kx * K, 0, 0, 12, 1.6); hint('BIKE OUT OF CHARGE', 1400);
+    clearAhead(0); run.gap = Math.max(run.gap, Math.max(speed, run.base) * 150); } // road stays empty ~2.5 s while the camera drops back from the bike view
+  if (run.bike > 0 && frame % 2 === 0) emit({ life: 18, p: _p.set(P.kx * K - 0.8, -P.y * K + 0.4, (rand() - 0.5) * 0.1), v: _v.set(-0.06, 0, 0), s: _s.setScalar(0.05), g: 0, drag: 0.9, color: POWER.bike.c }); // glowing trail
+  if (run.invuln > 0) run.invuln--;
+
+  if (P.buffer > 0) P.buffer--;
+  if (P.air) {
+    const g = P.vy < 0 ? (P.hold && P.holdT < HOLD_FRAMES ? HOLD_G : G_UP) : G_DOWN;
+    P.holdT++;
+    if (run.bike > 0 && P.hold && P.holdT > HOLD_FRAMES && !P.duck) { // bike: keep holding jump to fly, easing up to a cruising height
+      P.vy += ((-FLY_Y - P.y) * 0.05 - P.vy) * 0.12;
+      if (frame % 2 === 0) emit({ life: 16, p: _p.set(P.kx * K - 0.2, -P.y * K + 0.05, (rand() - 0.5) * 0.2), v: _v.set(-0.03, -0.05, 0), s: _s.setScalar(0.06), g: 0, drag: 0.9, color: POWER.bike.c }); // thrusters
+    } else P.vy += (g + (P.duck ? 1.5 : 0)) * gravAt(scroll);
+    P.y += P.vy;
+    if (P.y >= 0) land();
+  }
+  if (P.landT >= 0 && ++P.landT > LAND) P.landT = -1;
+  P.duckT = P.duck && !P.air ? Math.min(3, P.duckT + 1) : 0;
+  if (P.duckT > 0 && frame % 3 === 0) dust(0.25, 0, 0, 1, 1.4, 1.5); // slide kicks up a trail
+
+  run.gap -= speed;
+  if (run.gap <= 0) run.gap = spawnPattern();
+  obstacles.forEach(o => {
+    o.x -= speed;
+    if (o.bob) o.y = BUG_Y + Math.sin(frame * 0.08 + o.x * 0.01) * 3; // stays inside the duck-safe band
+    o.group.position.set((o.x - CX + o.w / 2) * K, (o.y + (o.overhead ? 4 : 0)) * K, 0); // drawn 4px above the hitbox: clearance for a sliding Clawd
+    o.group.visible = settings.view === 0 || (o.x + o.w - CX) * K > -0.7; // behind views: drop it once past Clawd, before it flies through the lens
+  });
+  stepKing();
+  obstacles = obstacles.filter(o => o.dead ? false : o.x + o.w > -200 || (scene.remove(o.group), false)); // linger so shadows leave the screen
+
+  const pad = 4, top = GROUND - P.h + P.y;
+  const l = P.x + 11 * S + pad, r = P.x + 96 * S - pad, bottom = top + P.h - pad;
+  const t = top + pad + (P.duck && !P.air ? DUCK_BY * S : 0);
+  for (const o of obstacles) {
+    const oBottom = GROUND - o.y, oTop = oBottom - o.h;
+    const xOver = l < o.x + o.w - pad && r > o.x + pad;
+    if (xOver) { // clearance while overlapping, for close calls
+      const gap = (o.overhead || o.high) ? (oBottom - pad > t ? 1e9 : t - (oBottom - pad)) : (oTop + pad) - bottom;
+      o.minGap = Math.min(o.minGap ?? 1e9, gap);
+      if (state === 'play' && gap >= 0 && gap < 9 && !o.slowed && frame > run.slowAt) { o.slowed = true; run.slowAt = frame + 150; slowMo(120); audio.slowmo(); }
+      if (o.overhead && P.duckT > 0) o.slid = true;
+    }
+    if (state === 'play' && xOver && bottom > oTop + pad && t < oBottom - pad) hitObstacle(o);
+    if (!o.passed && !o.dead && o.x + o.w < l) {
+      o.passed = true;
+      if (o.slid) run.slides++;
+      if (state === 'play' && o.minGap >= 0 && o.minGap < 9) closeCall(o);
+    }
+  }
+  updatePickups(l, r, -P.y, -P.y + P.h - (P.duck && !P.air ? DUCK_BY * S : 0));
+  const m = mult();
+  if (m > run.lastMult && state === 'play') { popup(`×${m} MULTIPLIER`, 0, 1.6, 0, true); bump($('mult')); audio.milestone(); }
+  run.lastMult = m;
+  if (frame % 30 === 0) checkAch();
+}
+
+function updatePickups(l, r, lo, hi) {
+  const cx = P.x + 53.5 * S, cy = (lo + hi) / 2;
+  for (const g of gems) {
+    g.x -= speed;
+    if ((run.magnet > 0 || run.bike > 0 && P.y < -20) && g.x < cx + 420 && g.x > cx - 60) { // magnet (or flying on the bike) pulls tokens in
+      const dx = cx - g.x, dy = cy - g.y, dd = Math.hypot(dx, dy) || 1, v = Math.min(dd, 12 + speed);
+      g.x += dx / dd * v; g.y += dy / dd * v;
+    }
+    if (state === 'play' && g.x > l - 12 && g.x < r + 12 && g.y > lo - 12 && g.y < hi + 12) collectGem(g);
+    else if (g.x < l - 40) { g.alive = false; if (state === 'play') run.combo = 0; } // missed a token: combo resets
+  }
+  gems = gems.filter(g => g.alive);
+  if (power) {
+    power.x -= speed;
+    if (state === 'play' && power.x > l - 30 && power.x < r + 30 && power.y > lo - 30 && power.y < hi + 30) collectPower(); // matches the 2.3x ring
+    else if (power.x < l - 80) { POWER[power.kind].group.visible = false; power = null; }
+  }
+}
+function collectGem(g) {
+  g.alive = false; run.gems++; run.combo++; run.bestCombo = Math.max(run.bestCombo, run.combo);
+  const m = mult(); score += 10 * m;
+  audio.gem(run.combo % 8);
+  const wx = (g.x - CX) * K, wy = g.y * K;
+  for (let i = 0; i < 5; i++) emit({ life: 22, p: _p.set(wx, wy, 0), v: _v.set((rand() - 0.5) * 0.06, rand() * 0.06, (rand() - 0.5) * 0.06), s: _s.setScalar(0.03), g: 0.003, drag: 0.94, color: GEM_GLOW });
+  popup('+' + 10 * m, wx, wy + 0.25);
+}
+function collectPower() {
+  const p = POWER[power.kind];
+  if (p.key === 'shield') run.shield = true; else run[p.key] = p.dur;
+  if (p.key === 'bike') { hint('HOLD JUMP TO FLY', 2200); audio.rev(true); trauma = Math.min(1, trauma + 0.3); dust(P.kx * K, 0, 0, 16, 2); }
+  p.group.visible = false;
+  popup(p.label + '!', 0, 1.6, 0, true);
+  audio.power();
+  power = null;
+}
+function slowMo(holdMs) { slowA = 1; slowHold = holdMs; } // time drops to ~1/3 instantly, then eases back
+
+// ---------- Bosses: a random giant chase (after 100 points), one per arena. Warning shake -> it appears behind Clawd -> camera pulls back ->
+// boss music + 30-45 s chase (obstacles plus the boss's own attacks) -> it falls: bonus.
+//   Rogue King (isles): slams topple trees and rocks, the road tears open into pits.   Ancient Golem (forest): punches the ground and hurls boulders that land ahead.
+//   Fire Dragon (desert): flies ahead and breathes fire onto the road, leaving burning patches.   Shadow Beast (crystal, rings): teleports around, opens dark zones ahead.
+const bossRig = (col, eye, extra, scale) => { const r = makeRig(col, eye, extra); r.g.scale.setScalar(scale); r.g.rotation.order = 'ZYX'; return r; }; // tilt about world z: falls back along the road in every view
+const BOSSES = {
+  king: { name: 'THE ROGUE KING', r: bossRig(0x2a2233, 0xff2a2a, [[11, 9, 85, 14, 0.02, F + 0.005, 0x111014], // bandit mask
+    [16, -12, 75, 12, D * 0.9, 0, 0xf2c14e], [16, -24, 13, 12, 0.22, 0, 0xf2c14e], [47, -26, 13, 14, 0.22, 0, 0xf2c14e], [78, -24, 13, 12, 0.22, 0, 0xf2c14e]], 4) }, // crown
+  golem: { name: 'THE ANCIENT GOLEM', hint: 'BOULDERS INCOMING: JUMP THEM!', r: bossRig(0x7d786e, 0x5fe3ff, [
+    [11, -5, 85, 9, D * 0.95, 0, 0x4f7a34], [22, -9, 20, 5, 0.3, 0, 0x5d8a3a], // mossy top
+    [-8, 12, 24, 18, 0.42, 0, 0x8f897e], [91, 12, 24, 18, 0.42, 0, 0x8f897e], // boulder shoulders
+    [34, 30, 4, 22, 0.02, F + 0.005, 0x45413a], [60, 42, 18, 3, 0.02, F + 0.005, 0x45413a], [46, 28, 15, 12, 0.02, F + 0.006, 0x5fe3ff]], 4.4) }, // cracks + glowing rune
+  dragon: { name: 'THE FIRE DRAGON', hint: 'JUMP THE FLAMES!', ahead: true, r: bossRig(0xb3261e, 0xffd23b, [
+    [25, -44, 55, 44, 0.05, 0, 0x7a1612], [25, 6, 55, 5, 2.4, 0, 0x7a1612], // wings: a sail (side view) + a plate across (chase view); flapped below
+    [20, -16, 9, 16, 0.2, 0, 0xf2d0a0], [78, -16, 9, 16, 0.2, 0, 0xf2d0a0], // horns
+    [96, 22, 26, 20, D * 0.7, 0, 0xc23a22], [30, 38, 48, 20, 0.02, F + 0.005, 0xf0a040], [-24, 44, 32, 10, 0.2, 0, 0xb3261e]], 2.4) }, // snout, belly, tail
+  shadow: { name: 'THE SHADOW BEAST', hint: 'JUMP THE DARK ZONES!', r: bossRig(0x1c1230, 0xd06bff, [
+    [12, -20, 10, 20, 0.2, 0, 0x2c1a4a], [85, -20, 10, 20, 0.2, 0, 0x2c1a4a], [40, -14, 27, 14, D * 0.8, 0, 0x2c1a4a], // horns + crest
+    [44, 32, 19, 19, 0.02, F + 0.005, 0xa04bff]], 3.8) }, // rune
+};
+const ARENA_BOSS = { forest: 'golem', crystal: 'shadow', desert: 'dragon', isles: 'king', rings: 'shadow' };
+let boss = BOSSES.king, king = boss.r;
+const K_WARN = 90, K_REVEAL = 200; // frames: shaking + warning, then appearing + pull-back reveal; the chase length is per event
+let kingT = -1, kingX = -5.2, kingY = 0, kingE = 0, kingStep = false, kingEnd = 0, kingAtk = 0, kingHop = 0, kingCast = 0; // kingE: 0..1 how much the chase owns the camera / vignette / music
+function kingOff() { kingT = -1; kingE = 0; for (const b of Object.values(BOSSES)) b.r.g.visible = false; audio.boss = false; $('danger').style.opacity = 0; }
+function clearAhead(from) { // obstacles further than `from` ahead of Clawd vanish in a puff
+  for (const o of obstacles) if (!o.dead && (o.x - CX) * K > from) { dust((o.x + o.w / 2 - CX) * K, 0.2, 0, 8, 1.6); scene.remove(o.group); o.dead = true; }
+}
+function startKing() {
+  boss = BOSSES[ARENA_BOSS[BIOMES[env.biome]?.key]] || BOSSES.king; king = boss.r;
+  kingT = 0; kingX = -5.2; kingY = 0; kingCast = 0; kingHop = K_REVEAL + 140; kingEnd = K_REVEAL + (30 + rand() * 15) * 60 | 0; kingAtk = K_REVEAL + (boss === BOSSES.king ? 200 : 110);
+  // the road ahead empties (obstacles vanish in a puff) and stays clear through the warning, the reveal and ~3 s of the chase: a clear tell
+  clearAhead(2.5);
+  run.gap = Math.max(run.gap, Math.max(speed, run.base) * (K_REVEAL + 180)); // base: speed may still be climbing
+  audio.rumble(1.6); banner('SOMETHING IS COMING!', 'WARNING');
+}
+const debris = (x, y, z, vx, vy, vz, size, col, life = 150) => emit({ life, p: _p.set(x, y, z), v: _v.set(vx, vy, vz), s: _s.setScalar(size), g: 0.006, drag: 0.99, spin: 0.25, settle: true, shadow: true, color: _c.set(col) });
+function topple(x, z) { // a roadside tree snaps and collapses in blocks, falling away from the road
+  const leaf = BIOMES[env.biome]?.key === 'forest' ? ['#e2702a', '#f08a3c', '#c94f1f'] : ['#4f8a3a', '#6aa84f', '#3d6e2c'], side = Math.sign(z);
+  for (let i = 0; i < 6; i++) debris(x, 0.25 + i * 0.3, z, -0.01, 0.01 + i * 0.004, side * i * 0.006, 0.16, '#5b3a22');
+  for (let i = 0; i < 10; i++) debris(x + (rand() - 0.5) * 0.8, 1.9 + rand() * 0.6, z + (rand() - 0.5) * 0.8, (rand() - 0.6) * 0.04, 0.02 + rand() * 0.03, side * (0.02 + rand() * 0.03), 0.22 + rand() * 0.12, pick(leaf));
+}
+const puff = (x, y) => { for (let i = 0; i < 18; i++) emit({ life: 26 + rand() * 14, p: _p.set(x + (rand() - 0.5) * 1.6, y + rand() * 2.6, (rand() - 0.5) * 1.2), v: _v.set((rand() - 0.5) * 0.05, 0.01 + rand() * 0.03, (rand() - 0.5) * 0.05), s: _s.setScalar(0.1 + rand() * 0.12), g: -0.0006, drag: 0.93, spin: 0.2, color: _c.set(rand() < 0.5 ? '#6a2bd0' : '#1c1230') }); };
+const DROP = 45; // frames a golem boulder falls
+const hazardClear = px => obstacles.every(o => o.dead || o.x + o.w < px - 130 || o.x > px + 170); // room to land before and after it
+function addHazard(kind, px) { const o = makeObstacle(kind, px); obstacles.push(o); return o; }
+function stepKing() {
+  if (kingT < 0) {
+    if (state === 'play' && score > run.kingAt && obstacles.every(o => o.x + o.w < CX || (o.x - CX) * K > 2.5)) startKing(); // only waits for what's right at his feet
+    return;
+  }
+  const t = ++kingT, behind = settings.view !== 0, end = kingEnd, B = boss;
+  if (t < K_WARN) { trauma = Math.max(trauma, 0.3 + 0.25 * t / K_WARN); if (t % 45 === 1) audio.rumble(0.9); king.g.visible = false; kingE = t / K_WARN * 0.6; return; } // 1-2: the ground shakes, warning
+  if (t === K_WARN) { slowMo(900); audio.roar(); trauma = 0.8; banner(B.name, 'RUN!'); audio.boss = true; if (B === BOSSES.shadow) puff(kingX, 0); } // 3-5: it appears behind him, music turns
+  if (t === K_REVEAL + 40 && B.hint) hint(B.hint, 2400);
+  const rise = smooth(K_WARN, K_WARN + 60, t), chase = t > K_REVEAL && t < end;
+  // where it wants to be: ground bosses chase behind (further back in the behind views, out of the lens); the dragon flies ahead and above
+  const home = B.ahead && t > K_REVEAL ? 2.8 : behind && t > K_REVEAL ? -10 : -5.2;
+  if (B === BOSSES.shadow && chase && kingCast <= 0 && t >= kingHop) { // teleport: vanish in smoke, reappear somewhere else behind him
+    kingHop = t + 110 + (rand() * 70 | 0); puff(kingX, 0); kingX = home + (rand() - 0.5) * 3; puff(kingX, 0); audio.zap();
+  } else if (kingCast > 0) kingX = 3.2; // casting from just ahead, floating over the road
+  else if (t < end) kingX += (home + Math.sin(t * 0.03) * 0.5 - kingX) * (B.ahead ? 0.02 : 0.03);
+  else if (B.ahead) kingX -= 0.05; // the downed dragon is left behind
+  kingE = Math.max(kingE, 0.6 + 0.4 * rise) * (t > end ? 1 - smooth(end, end + 150, t) : 1);
+  king.g.visible = !behind || kingCam() || kingX > 0.5; // behind views: during the chase a ground boss is at the camera's back and would fill the lens
+  const fall = smooth(end, end + 50, t), sink = smooth(end + 90, end + 200, t) * 3.8; // 10: it crashes onto its back
+  kingY = B.ahead ? (2.6 + (1 - rise) * 7) * (1 - fall) + Math.sin(t * 0.05) * 0.2 * (1 - fall) : kingCast > 0 ? 2.2 : (rise - 1) * 3.6;
+  king.g.position.set(kingX, kingY - sink, behind ? 0 : -0.6);
+  king.g.rotation.set(0, clawdG.rotation.y, fall * 1.45);
+  if (!B.ahead && t < K_WARN + 60 && t % 6 === 0) dust(kingX, 0, 0, 6, 2.4); // ground bursts as it climbs out
+  const gt = t / 60 * 0.45; poseRig(king, gt, t < end && !B.ahead && kingCast <= 0);
+  if (B === BOSSES.dragon) { // wing beats: the sail stretches, the plate rises and falls
+    const f = Math.sin(t * 0.18) * (1 - fall), [[sail], [plate]] = king.extra;
+    sail.scale.y *= 0.65 + 0.35 * f; sail.position.y += (0.35 * f - 0.15) * 0.44 * 0.5; plate.position.y += f * 0.12;
+    if (chase && t % 35 === 0) audio.swoosh();
+  }
+  const down = Math.sin(gt * 15) >= 0;
+  if (!B.ahead && kingCast <= 0 && t > K_WARN + 50 && t < end && down !== kingStep) { // a foot lands: shake + the road breaks up under it
+    kingStep = down;
+    trauma = Math.min(1, trauma + (behind ? 0.3 : 0.22)); audio.stomp();
+    if (!behind) dust(kingX, 0, 0, 12, 2.6);
+    if (!behind) for (let i = 0; i < 6; i++) debris(kingX + (rand() - 0.5) * 1.6, 0.1, (rand() - 0.5) * 1.6, (rand() - 0.3) * 0.08, 0.06 + rand() * 0.08, (rand() - 0.5) * 0.08, 0.08 + rand() * 0.1, rand() < 0.5 ? BIOMES[env.biome]?.ground ?? '#8a7a66' : '#5b4636', 100);
+  }
+  const atk = t < end - 120, FAR = CX + 9 / K; // hazards land 9 world units ahead: ~1 s to react
+  if (B === BOSSES.king && t === kingAtk && atk) { // 8: it slams the ground: trees ahead topple, rocks rain down
+    kingAtk = t + 240 + (rand() * 120 | 0);
+    audio.roar(); audio.crumble(); trauma = 0.85; slowMo(150);
+    for (let i = 0; i < 2; i++) topple(3 + rand() * 7, (rand() < 0.5 ? -1 : 1) * (1.4 + rand() * 1.2));
+    for (let i = 0; i < 6; i++) debris(2 + rand() * 9, 5 + rand() * 2, (rand() - 0.5) * 2.4, -0.02, -0.02, 0, 0.1 + rand() * 0.14, rand() < 0.5 ? '#6f6a64' : '#8a8178');
+  }
+  if (B === BOSSES.golem && atk) { // winds up (roar), punches the ground and hurls a boulder over Clawd: it drops onto the road ahead, in view in every camera
+    if (t === kingAtk - 40) audio.roar();
+    if (t > kingAtk - 40 && t < kingAtk) clawdRect(king.rh, 85, 21 - smooth(kingAtk - 40, kingAtk - 8, t) * 40, 22, 23, 0.26, 0, 0); // fist up
+    if (t === kingAtk) {
+      const land = FAR + DROP * speed; // where it must start so it touches down 9 units ahead
+      if (hazardClear(land)) {
+        kingAtk = t + 230 + (rand() * 130 | 0);
+        audio.stomp(); audio.crumble(); trauma = 0.6; if (!behind) dust(kingX + 1.5, 0, 0, 20, 3);
+        addHazard('boulder', land).drop = DROP;
+      } else kingAtk = t + 25;
+    }
+  }
+  for (const o of obstacles) if (o.drop > 0) { // falling boulder: high up, then a thud when it lands
+    o.group.position.y += (o.drop / DROP) ** 2 * 7; o.group.rotation.z = o.drop * 0.15;
+    if (--o.drop === 0) { o.group.rotation.z = 0; audio.stomp(); trauma = Math.min(1, trauma + 0.35); dust((o.x + o.w / 2 - CX) * K, 0, 0, 16, 2.4); }
+  }
+  if (B === BOSSES.dragon && atk && t > kingAtk - 36 && t <= kingAtk) { // breathes a stream of fire down onto the road ahead
+    if (t === kingAtk - 35) audio.breath();
+    const mx = kingX + 1.64, my = kingY + 1.27, tx = 9 - (kingAtk - t) * speed * K * 0.5;
+    for (let i = 0; i < 3; i++) emit({ life: 24, p: _p.set(mx, my, (rand() - 0.5) * 0.2), v: _v.set((tx - mx) / 24 + (rand() - 0.5) * 0.02, -my / 24 + (rand() - 0.5) * 0.02, (rand() - 0.5) * 0.03), s: _s.setScalar(0.08 + rand() * 0.1), g: 0, drag: 1, spin: 0.3, color: _c.set(pick(['#ff5a1f', '#ffa31f', '#ffd84a'])) });
+    if (t === kingAtk) {
+      if (hazardClear(FAR)) { addHazard('fire', FAR); kingAtk = t + 150 + (rand() * 90 | 0); } else kingAtk = t + 25; // no room: breathe again shortly
+    }
+  }
+  if (B === BOSSES.shadow && atk) { // blinks in just ahead, opens a dark zone on the road, blinks back
+    if (t === kingAtk - 50) { puff(kingX, 0); kingCast = 50; puff(3.2, 2.2); audio.zap(); }
+    if (kingCast > 0 && --kingCast === 0) {
+      if (hazardClear(FAR)) { addHazard('void', FAR); audio.zap(); flash('#a04bff', 0.15); kingAtk = t + 150 + (rand() * 90 | 0) + 50; } else kingAtk = t + 75;
+      puff(3.2, 2.2); kingX = home; kingHop = t + 90; puff(kingX, 0);
+    }
+  }
+  if (!behind && !B.ahead && t < end) for (const o of obstacles) if (!o.dead && (o.x + o.w / 2 - CX) * K < kingX + 1.8) { shatter(o); audio.crumble(); trauma = Math.min(1, trauma + 0.2); } // smashes what Clawd dodged
+  if (t === end) { run.gap = Math.max(run.gap, speed * 200); audio.boss = false; kingCast = 0; } // clear road for the victory shot
+  if (t === end + 50) { // the fall lands: 10, victory
+    trauma = 1; slowMo(900); audio.stomp(); audio.crumble(); audio.escape(); dust(kingX - 2, 0, 0, 30, 4);
+    const b = 1000 * mult(); score += b; run.escapes = (run.escapes || 0) + 1;
+    popup('ESCAPED! +' + b, 0, 1.6, 0, true); flash('#ffd27a', 0.3); banner('YOU ESCAPED', B.name + ' FALLS');
+    bursts.push({ at: frame, dir: 1 }, { at: frame + CONFETTI_DELAY, dir: -1 });
+  }
+  if (t > end + 200) { kingOff(); run.kingAt = score + 1800 + rand() * 1200; }
+}
+const kingCam = () => kingT >= K_WARN && kingT < K_REVEAL || kingT > kingEnd + 20 && kingT < kingEnd + 190; // reveal + victory own the camera
+function closeCall(o) {
+  run.close++;
+  const b = 25 * mult(); score += b;
+  popup('CLOSE CALL +' + b, (o.x + o.w / 2 - CX) * K, (o.y + o.h) * K + 0.5, 0, true);
+  audio.closeCall();
+}
+function hitObstacle(o) {
+  if (run.invuln > 0 || o.dead) return;
+  if (run.bike > 0) { // the bike rams straight through
+    shatter(o); trauma = Math.min(1, trauma + 0.3); audio.impact(0.7); audio.crumble(); hitStop = 2;
+    const b = 20 * mult(); score += b; popup('SMASH +' + b, (o.x + o.w / 2 - CX) * K, (o.y + o.h) * K + 0.4);
+    return;
+  }
+  if (run.shield) { // shield absorbs one hit and smashes the obstacle
+    run.shield = false; run.invuln = 70; run.shieldHits++;
+    shatter(o);
+    trauma = Math.min(1, trauma + 0.5);
+    audio.impact(0.9); audio.shieldBreak(); flash('#9fdcff', 0.35);
+    popup('SHIELD SAVED YOU', 0, 1.6, 0, true);
+    return;
+  }
+  die(o);
+}
+function die(o) {
+  state = 'over'; overT = 0; hitStop = 4; trauma = 0.9;
+  o.hitT = 0;
+  // resolve the overlap: at speed the obstacle is up to a frame (+ hitbox padding) inside him when the hit registers,
+  // and the freeze-frame + slow motion would hold that on screen. Push him back so his leading edge just touches it.
+  const front = settings.view ? CX + 0.32 / K : P.x + 107 * S; // turned: his face; side view: the tip of his arm
+  if (front > o.x) { P.kx -= Math.min(front - o.x + 2, speed + 8); clawdG.position.x = P.kx * K; } // capped: overhead hits overlap vertically
+  P.kv = -Math.min(5, speed * 0.4); P.duck = false; P.duckT = 0;
+  if (!P.air) { P.vy = -5; P.air = true; } // knocked into a little backwards hop
+  audio.hit(); flash('#ffffff', 0.45);
+  crashT = 0;
+  // impact burst: hot sparks + a ring of dust + chips in the obstacle's colour
+  const ix = (o.x - CX) * K + 0.05, iy = Math.max(0.2, -P.y * K + 0.35);
+  for (let i = 0; i < 26; i++) emit({ life: 30 + rand() * 25, p: _p.set(ix, iy, (rand() - 0.5) * 0.3), v: _v.set(-0.02 - rand() * 0.07, 0.02 + rand() * 0.09, (rand() - 0.5) * 0.12),
+    s: _s.setScalar(0.025 + rand() * 0.03), g: 0.005, drag: 0.96, settle: true, color: _c.set(rand() < 0.5 ? '#ffd27a' : '#fff4d8') });
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; emit({ life: 40, p: _p.set(ix, 0.05, 0), v: _v.set(Math.cos(a) * 0.06, 0.006, Math.sin(a) * 0.06), s: _s.setScalar(0.07), g: -0.0003, drag: 0.92, spin: 0.1, color: dustColor }); }
+  // the side that hit breaks off in pixel blocks: both front legs + chips off the body's front edge; the rest of Clawd stays to wave the flag
+  brokenParts = [clawd.legs[2], clawd.legs[3]];
+  breakBlocks(clawdG, [...brokenParts, [clawd.body, 0.28, 0.5, -0.1, 0.5]], ix, iy, -0.03);
+  const s = Math.floor(score);
+  run.newBest = s > best;
+  best = Math.max(best, s);
+  store.set('clawd3dBest', best);
+  stats.runs++; stats.recent = [...stats.recent, s].slice(-5); store.set('clawdRushStats', stats);
+  unlock('first'); checkAch();
+  const id = runId;
+  setTimeout(() => { if (state === 'over' && runId === id) showOver(); }, 2200); // after the crash cam
+}
+function overStep() { // after a hit: finish the fall, slide back, then wave the flag
+  if (P.air) {
+    P.vy += G_DOWN; P.y += P.vy;
+    if (P.y >= 0) { P.y = P.vy = 0; P.air = false; sq.v -= 0.1; dust(P.kx * K, 0, 0, 10, 1.4); audio.land(0.6); }
+  }
+  P.kx += P.kv; P.kv *= 0.88;
+}
+
+// ---------- Pose: same values as the 2D game, applied to the 3D parts ----------
+function poseClawd(t) {
+  let by = 0, hy = 0, lhy = 0, rhy = 0, rhx = 0, bx = 0, legH = [25, 25, 25, 25], flag = -1, ex = 0;
+  if (state === 'over') {
+    const i = Math.floor(overT / FLAG_FRAME); flag = i < 12 ? i : 3 + (i - 12) % 9;
+    rhx = HAND_EXTRA_X[flag]; bx = SWAY_X[flag]; lhy = LEFT_HAND_Y[flag];
+  } else if (state === 'start' || (state === 'story' && storyT < CHASE + 0.2)) {
+    by = -3 * Math.abs(Math.sin(t * 3)); // idle bob
+    ex = Math.round(Math.sin(t * 0.7) * 2.5);  // looking around
+  } else if (P.air) { legH = [15, 15, 15, 15]; hy = P.vy < 0 ? -4 : -9; }
+  else if (P.duckT > 0) { by = DUCK_BY * 1.25 * P.duckT / 3; hy = 4 * P.duckT / 3; bx = 3 * P.duckT / 3; } // slides a little lower than the hitbox: visibly clears overhead blocks
+  else if (P.landT >= 0) { const o = P.landT <= 3 ? P.landT / 3 : (LAND - P.landT) / 3; hy = 6 * o; by = 3 * o; }
+  else if (state === 'play' || state === 'pause' || state === 'story') {
+    const walk = state === 'story' ? (storyT - CHASE) * 60 * 1.3 : run.walk; // the story's last shot: he breaks into a run
+    const pct = (walk % WALK_CYCLE) / WALK_CYCLE * 100, f = WALK_SEQ.find(([, end]) => pct < end)[0];
+    legH = [WALK_A[f], WALK_B[f], WALK_A[f], WALK_B[f]];
+    const sw = Math.sin(walk / WALK_CYCLE * Math.PI * 2);
+    lhy = sw * 3; rhy = -sw * 3; by = -Math.abs(sw) * 1.5; // arms pump, body bobs twice a stride
+  }
+  if (state === 'play') { // eyes glance at the next hazard
+    const next = obstacles.find(o => !o.passed && o.x > CX);
+    if (next && next.x - CX < 320) ex = 2;
+  }
+  if (t > blinkAt + 0.14) blinkAt = t + 2.5 + rand() * 3; // a calm blink every 2.5-5.5 s, eyes shut for 0.14 s
+  const blink = t > blinkAt;
+  const body = -by * U, hand = body - hy * U;
+
+  [11, 32, 64, 85].forEach((lx, i) => clawdRect(clawd.legs[i], lx, 60, 11, legH[i], 0.3, 0, 0));
+  clawdRect(clawd.body, 11 + bx, 0, 85, 65, D, 0, body);
+  clawdRect(clawd.lhand, bx, 21 + lhy, 22, 23, 0.26, 0, hand);
+  clawdRect(clawd.rhand, 85 + bx + rhx, 21 + rhy, 22, 23, 0.26, 0, hand);
+  const eh = state === 'over' ? 4 : blink ? 2 : 11, ey = state === 'over' ? 15 : blink ? 16 : 11;
+  clawdRect(clawd.eyes[0], 25 + bx + ex, ey, 11, eh, 0.02, D / 2, body);
+  clawdRect(clawd.eyes[1], 79 + bx + ex, ey, 11, eh, 0.02, D / 2, body);
+  clawdRect(facePlate, 23.5 + bx, 2, 60, 60, 0.02, F + 0.012, body); // custom face sits over his eyes
+  // hat squashes flat under a block above him (overhead hazards, high bugs) so it never pokes through, then pops back up
+  let room = 1e9;
+  for (const o of obstacles) if ((o.overhead || o.high) && !o.dead && o.x < P.x + 96 * S + 24 && o.x + o.w > P.x + 11 * S - 12)
+    room = Math.min(room, o.y + (o.overhead ? 4 : 0) - 1.5 - (-P.y + (85 - by) * S));
+  const fitF = hatH > 0 ? clamp(room / (hatH * S), 0.08, 1) : 1;
+  hatF = fitF < hatF ? fitF : hatF + (fitF - hatF) * 0.15;
+  for (const [m, r] of wearing) {
+    const f = m.userData.hat ? hatF : 1;
+    clawdRect(m, r[0] + bx, r[1] * f, r[2], r[3] * f, r[4], r[5], body); // hat + extra ride the body
+  }
+
+  [clawd.pole, ...clawd.cloth].forEach(m => m.visible = flag >= 0);
+  if (flag >= 0) { // surrender flag: pole + 7 cloth columns riding the wave
+    const poleX = 103 + bx + rhx, top = -70, lift = Math.min(1, flag / 3);
+    clawdRect(clawd.pole, poleX, top - 4, 5, 120, 0.05, 0, hand);
+    clawd.cloth.forEach((m, c) => {
+      const wave = flag < 3 ? 0 : Math.sin(flag * 2 * Math.PI / 9 - c * 0.8) * 5 * (0.3 + c / 7);
+      clawdRect(m, poleX + 5 + c * 9 * lift, top + wave, 9, 45 * (0.4 + 0.6 * lift), 0.03, 0, hand);
+    });
+  }
+  // squash & stretch around the feet, whole rig rides the jump
+  clawdG.position.set(P.kx * K, -P.y * K, 0);
+  // the model faces the side camera (+z); in chase / first person turn him to face down the road so we see his back
+  const yaw = state === 'story' ? (storyT > CHASE ? Math.PI / 2 : 0) : settings.view && state !== 'start' ? Math.PI / 2 : 0;
+  clawdG.rotation.y += (yaw - clawdG.rotation.y) * 0.18;
+  // obstacles are side-profile sprites too: turn them to face the camera, and stretch their depth (now along the road) to the collision width
+  const turn = clawdG.rotation.y / (Math.PI / 2);
+  for (const o of obstacles) { o.group.rotation.y = -clawdG.rotation.y; o.group.scale.z = 1 + (o.w * K / o.dmax - 1) * turn; }
+  clawdG.scale.set(1 - sq.x * 0.5, 1 + sq.x, 1 - sq.x * 0.5);
+  clawdG.visible = !(run && run.invuln > 0 && state === 'play' && (frame >> 3) % 2); // invulnerable after a shield save: 7.5 Hz flash, not a strobe
+  for (const m of brokenParts) m.visible = state !== 'over'; // lost legs stay gone until the next run / menu
+  const riding = !!run && run.bike > 0 && (state === 'play' || state === 'pause');
+  bikeG.visible = riding && clawdG.visible;
+  for (const m of clawd.legs) if (!brokenParts.includes(m)) m.visible = !riding; // legs tucked into the bike
+  if (riding) {
+    bikeG.position.set(clawdG.position.x - 0.05, clawdG.position.y - 0.04, 0);
+    bikeG.rotation.z += ((P.air ? (P.vy < 0 ? 0.22 : -0.08) : 0) - bikeG.rotation.z) * 0.15; // wheelie off the ground, nose down on the way back
+    if (state === 'play') for (const w of bikeWheels) w.rotation.z -= speed * 0.02;
+  }
+  for (const o of obstacles) {
+    if (o.bug) o.wing.position.y = (6 * BUG_PX - (Math.floor(frame / 8) % 2 ? 0 : 4) - 2) * K;
+    if (o.hitT !== undefined) { // knocked: shudders and tips back
+      o.hitT++; o.group.position.x = (o.x - CX + o.w / 2) * K + Math.sin(o.hitT * 1.3) * 0.04 * Math.exp(-o.hitT * 0.08) + 0.12 * Math.min(1, o.hitT / 12);
+      o.group.rotation.z = -0.16 * Math.min(1, o.hitT / 10);
+    }
+  }
+}
+function stepSquash() {
+  const target = P.air ? clamp(-P.vy * 0.012, -0.1, 0.15) : 0; // stretch rising, squash a little falling
+  sq.v += (target - sq.x) * 0.3; sq.v *= 0.72; sq.x = clamp(sq.x + sq.v, -0.35, 0.35);
+}
+
+// ---------- Environment: day/night, biome blend, weather ----------
+const env = { tod: 0.12, night: 0, elev: 1, wet: 0, flash: 0, weather: 'clear', weatherT: 40, biome: -1,
+  cur: { rain: 0, dust: 0, sparkle: 0, snow: 0, cloud: 0.3, wind: 0.3 }, ambT: 0, snowK: 0 };
+const WEATHER = {
+  clear: { rain: 0, dust: 0, sparkle: 0, snow: 0, cloud: 0.3, wind: 0.3 },
+  rain: { rain: 1, dust: 0, sparkle: 0, snow: 0, cloud: 1, wind: 0.85 },
+  dust: { rain: 0, dust: 1, sparkle: 0, snow: 0, cloud: 0.15, wind: 1 },
+  sparkle: { rain: 0, dust: 0, sparkle: 1, snow: 0, cloud: 0.4, wind: 0.2 },
+  snow: { rain: 0, dust: 0, sparkle: 0, snow: 1, cloud: 0.85, wind: 0.45 },
+};
+const COL = {
+  duskTop: new THREE.Color('#5b5aa0'), duskHor: new THREE.Color('#ff9460'), nightTop: new THREE.Color('#050818'),
+  sunNoon: new THREE.Color('#fff2de'), sunLow: new THREE.Color('#ff9450'), moon: new THREE.Color('#9db4ff'), storm: new THREE.Color('#7c838f'), snow: new THREE.Color('#dde5ee'),
+};
+const sunDir = new V3(), moonDir = new V3(), top = new THREE.Color(), hor = new THREE.Color(), lightCol = new THREE.Color(), tmpC = new THREE.Color();
+const lerpC = (out, a, b, t) => out.copy(a).lerp(b, t);
+
+const pickWeather = b => settings.weather in WEATHER ? settings.weather : pick(BIOMES[b].weather); // menu choice, or each world's own mix
+const WB = new Float32Array(NB); // biome weights, reused every frame
+function updateEnv(dt, t) {
+  if (state !== 'pause' && state !== 'story') env.tod = (env.tod + dt / (state === 'play' ? 240 : 420)) % 1;
+  // 62% of the cycle is day, 38% night
+  const a = env.tod < 0.62 ? env.tod / 0.62 * Math.PI : Math.PI + (env.tod - 0.62) / 0.38 * Math.PI;
+  const elev = Math.sin(a); env.elev = elev;
+  sunDir.set(-Math.cos(a) * 0.75, elev, 0.55).normalize();
+  moonDir.set(Math.cos(a) * 0.75, -elev, 0.55).normalize();
+  const dayK = smooth(-0.08, 0.3, elev), duskK = clamp(1 - Math.abs(elev - 0.04) / 0.22, 0, 1), nightK = 1 - smooth(-0.22, 0.02, elev);
+  env.night = nightK;
+
+  // biome mix at Clawd (wider than the ground's so the sky changes gradually as the boundary approaches)
+  const k = Math.floor(scroll / BIOME_LEN + 0.5), tb = smooth(-25, 12, scroll - k * BIOME_LEN);
+  const A = BIOMES[mod4(k - 1)], B = BIOMES[mod4(k)], wB = WB.fill(0); wB[A.i] += 1 - tb; wB[B.i] += tb;
+  const cur = biomeAt(scroll + 2);
+  if (cur !== env.biome) {
+    if (env.biome >= 0 && state === 'play') {
+      banner(BIOMES[cur].name); run.biomes.add(cur); sweepT = 2.4;
+      if (BIOMES[cur].space) setTimeout(() => state === 'play' && hint('LOW GRAVITY: JUMPS FLOAT LONGER', 2600), 1200);
+    }
+    env.biome = cur; env.weather = pickWeather(cur); env.weatherT = 35 + rand() * 30;
+    $('biome-chip').textContent = BIOMES[cur].name;
+  }
+  if ((env.weatherT -= dt) < 0) { env.weather = pickWeather(cur); env.weatherT = 35 + rand() * 30; }
+  const wt = WEATHER[env.weather], c = env.cur;
+  for (const key in c) c[key] += (wt[key] - c[key]) * ease(0.35, dt);
+  env.wet += ((c.rain > 0.3 ? 1 : 0) - env.wet) * ease(c.rain > 0.3 ? 0.25 : 0.06, dt);
+  env.snowK += ((c.snow > 0.3 ? 1 : 0) - env.snowK) * ease(c.snow > 0.3 ? 0.12 : 0.08, dt); // snow cover builds up, then melts
+
+  lerpC(top, A.skyTop, B.skyTop, tb); lerpC(hor, A.skyHor, B.skyHor, tb);
+  const spaceK = wB[4]; env.space = spaceK; // no atmosphere on the rings: black sky and stars even by day
+  top.lerp(COL.duskTop, duskK * 0.55 * (1 - spaceK)); hor.lerp(COL.duskHor, duskK * 0.75 * (1 - spaceK));
+  top.lerp(COL.nightTop, nightK); hor.lerp(tmpC.copy(A.nightHor).lerp(B.nightHor, tb), nightK);
+  top.lerp(COL.storm, c.rain * 0.45 * (1 - nightK)); hor.lerp(COL.storm, c.rain * 0.4 * (1 - nightK));
+  top.lerp(COL.snow, c.snow * 0.45 * (1 - nightK)); hor.lerp(COL.snow, c.snow * 0.35 * (1 - nightK)); // pale winter overcast
+
+  // the one directional light is the sun by day, the moon by night (both ~0 at the swap)
+  const up = elev > 0, rainDim = 1 - 0.55 * c.rain - 0.3 * c.snow;
+  const intensity = (up ? 3.3 * smooth(0, 0.2, elev) : 1.3 * smooth(0, 0.2, -elev)) * rainDim;
+  if (up) lerpC(lightCol, COL.sunNoon, COL.sunLow, 1 - smooth(0.05, 0.45, elev)); else lightCol.copy(COL.moon);
+  const L = up ? sunDir : moonDir;
+  sun.position.copy(L).multiplyScalar(10); sun.color.copy(lightCol); sun.intensity = intensity;
+  RTU.uSunDir.value.copy(L);
+  RTU.uSunCol.value.copy(lightCol).multiplyScalar(intensity);
+  RTU.uBounce.value.copy(lightCol).multiplyScalar(intensity * 0.05);
+
+  if (c.rain > 0.6 && rand() < dt * 0.07) { env.flash = 1; audio.thunder(0.4 + rand() * 1.3); }
+  env.flash = Math.max(0, env.flash - dt * (2 + rand() * 4));
+
+  hemi.color.copy(top).lerp(WHITE, 0.35).lerp(COL.moon, nightK * 0.5); hemi.groundColor.copy(A.hemiG).lerp(B.hemiG, tb).multiplyScalar(0.8);
+  hemi.intensity = (0.6 + 0.45 * dayK) * (1 - spaceK * 0.35) + env.flash * 3;
+  RTU.uAmb.value.copy(hemi.color).multiplyScalar(hemi.intensity * 0.4);
+  RTU.uSkyTop.value.copy(top); RTU.uSkyHor.value.copy(hor);
+  scene.fog.color.copy(hor);
+  const fogD = (A.fog * (1 - tb) + B.fog * tb) + c.rain * 0.012 + c.dust * 0.03 + c.snow * 0.006;
+  RTU.uFog.value.set(fogD, 0.16, 0);
+  RTU.uFogSun.value.copy(lightCol).lerp(hor, 0.4).multiplyScalar(up ? 0.9 + duskK * 0.4 : 0.35).convertLinearToSRGB();
+  RTU.uWind.value = c.wind; RTU.uWet.value = env.wet; RTU.uSnow.value = env.snowK * (1 - env.space);
+  RTU.uRimCol.value.copy(hor).lerp(COL.moon, nightK * 0.6).multiplyScalar(0.15 + nightK * 0.4);
+  RTU.uSelfLit.value = 0.03 + nightK * 0.09;
+  fill.intensity = 0.3 + nightK * 4 + env.space * 1.2;
+  RTU.uGlow.value = 0.55 + nightK * 1.1; glowU.uGlowK.value = 0.5 + nightK * 0.9;
+
+  skyU.uTop.value.copy(top); skyU.uHor.value.copy(hor);
+  skyU.uSunDir.value.copy(sunDir); skyU.uMoonDir.value.copy(moonDir);
+  skyU.uSunCol.value.copy(lightCol).multiplyScalar(up ? smooth(-0.05, 0.1, elev) * rainDim : 0);
+  skyU.uNight.value = Math.max(nightK * (1 - c.cloud * 0.6), spaceK); skyU.uCloud.value = c.cloud * (1 - spaceK); skyU.uFlash.value = env.flash;
+  skyU.uFogS.value.copy(hor).convertLinearToSRGB();
+
+  rainU.uAmt.value = c.rain; dustU.uAmt.value = c.dust * 0.9; snowU.uAmt.value = c.snow;
+  sparkU.uAmt.value = Math.min(1, c.sparkle + wB[1] * 0.35); fireU.uAmt.value = nightK * (wB[0] + wB[3]) * (1 - c.rain);
+  saturn.visible = spaceK > 0.001; // rises from below the horizon as the rings approach
+  saturn.position.set(camera.position.x + 16, -60 * (1 - smooth(0, 1, spaceK)), -135);
+  ringU.uLight.value = 0.35 + 0.65 * dayK;
+  planets.forEach(p => p.mesh.visible = spaceK < 0.5);
+  for (const u of [rainU, dustU, sparkU, fireU, snowU]) u.uCenter.value.set(camLook.x, 0, 0);
+  dustColor.copy(A.ground).lerp(B.ground, tb).lerp(WHITE, 0.35);
+
+  if (state === 'play') { // Night Owl: survive from dusk until the sun comes back
+    if (elev < -0.1) run.sawNight = true;
+    if (run.sawNight && elev > 0.05) { run.sawNight = false; run.nights++; }
+  }
+  if ((env.ambT -= dt) < 0) {
+    env.ambT = 0.4;
+    audio.setAmbience({ wind: (c.wind * 0.6 + 0.1) * (1 - wB[4] * 0.8), rain: c.rain, birds: dayK * (wB[0] + wB[3]) * (1 - c.rain), crickets: nightK * (1 - wB[1] - wB[4]), chimes: wB[1] + wB[4] * 0.6 });
+    const intensityM = kingE > 0.6 && state === 'play' ? 1 : state === 'play' ? clamp((speed - 7) / 7, 0, 1) * 0.7 + (mult() - 1) * 0.1 + 0.2 : 0;
+    audio.setMusic(state === 'play' ? 'play' : state === 'pause' ? 'pause' : state === 'over' ? 'over' : 'menu', clamp(intensityM, 0, 1), nightK);
+  }
+  $('flash').style.opacity = env.flash > 0.5 ? (env.flash - 0.5) * 0.5 : flashA;
+}
+
+// ---------- World step (fixed rate): scenery, leaves, birds ----------
+function stepWorld() {
+  genScenery();
+  const k = biomeAt(scroll + 6), key = BIOMES[k].key;
+  if (key === 'forest' && rand() < 0.22 * qFx()) emit({ // falling leaves
+    life: 260, p: _p.set(-2 + rand() * 20, 3.6 + rand() * 1.4, -3 + rand() * 5), v: _v.set(-0.004, -0.004, 0),
+    s: _s.set(0.08, 0.012, 0.06), g: 0.0006, drag: 0.97, flutter: 0.0012, settle: true, shadow: true, spin: 0.08, color: _c.set(pick(LEAVES)),
+  });
+  if ((key === 'forest' || key === 'isles') && env.night < 0.5 && rand() < 0.004) {
+    const b = birds.find(b => !b.g.visible);
+    if (b) { b.g.visible = true; b.g.position.set(-12, 3.5 + rand() * 3, -7 - rand() * 6); b.v = 0.16 + rand() * 0.06; }
+  }
+  const sv = state === 'play' ? speed * K : 0;
+  for (const b of birds) if (b.g.visible) {
+    b.g.position.x += b.v - sv; b.g.position.y += Math.sin(frame * 0.05 + b.v * 50) * 0.004;
+    if (b.g.position.x > 40 || b.g.position.x < -30) b.g.visible = false;
+  }
+}
+
+// ---------- UI ----------
+const ui = {
+  cur: 'loading', back: null,
+  show(id) {
+    if (id && id !== this.cur && this.cur !== 'loading') audio.swoosh(); // screens glide in with a soft whoosh
+    document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+    this.cur = id;
+    $('hud').classList.toggle('on', state === 'play' || state === 'pause');
+    $('bars').classList.toggle('on', state === 'start' || state === 'over' || state === 'story');
+    document.activeElement?.blur?.();
+  },
+};
+function bump(el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+let flashA = 0;
+function flash(color, a) {
+  const el = $('flash'); el.style.background = color;
+  flashA = a; const t0 = performance.now();
+  const fade = () => { flashA = a * Math.max(0, 1 - (performance.now() - t0) / 450); if (flashA > 0) requestAnimationFrame(fade); };
+  fade();
+}
+const _w = new V3();
+function popup(text, wx, wy, wz = 0, big = false) {
+  _w.set(wx, wy, wz).project(camera);
+  const el = document.createElement('div');
+  el.className = 'popup' + (big ? ' big' : '');
+  el.textContent = text;
+  el.style.left = (_w.x + 1) / 2 * wrap.clientWidth + 'px';
+  el.style.top = (1 - _w.y) / 2 * wrap.clientHeight + 'px';
+  $('popups').append(el);
+  setTimeout(() => el.remove(), big ? 1300 : 900);
+}
+let hintTimer;
+function hint(text, ms) { const el = $('hint'); el.textContent = text; el.classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => el.classList.remove('on'), ms); }
+function banner(name, kicker = 'NOW ENTERING') { $('banner').firstChild.textContent = kicker; $('banner-name').textContent = name.toUpperCase(); bump($('banner')); $('banner').classList.remove('pop'); const b = $('banner'); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
+
+const ACH = [
+  { id: 'first', icon: '1', name: 'Off and Running', desc: 'Finish your first run' },
+  { id: 's500', icon: '5', name: 'Warming Up', desc: 'Score 500 in one run', test: () => score >= 500 },
+  { id: 's1000', icon: 'K', name: 'Four Digits', desc: 'Score 1,000 in one run', test: () => score >= 1000 },
+  { id: 's2500', icon: '★', name: 'Marathon Clawd', desc: 'Score 2,500 in one run', test: () => score >= 2500 },
+  { id: 's5000', icon: '♛', name: 'Rush Legend', desc: 'Score 5,000 in one run', test: () => score >= 5000 },
+  { id: 'gems50', icon: '✹', name: 'Token Collector', desc: 'Collect 50 tokens in one run', test: () => run.gems >= 50 },
+  { id: 'x5', icon: '×5', name: 'Max Multiplier', desc: 'Chain 32 tokens for a ×5 multiplier', test: () => run.bestCombo >= 32 },
+  { id: 'close10', icon: '!', name: 'Daredevil', desc: '10 close calls in one run', test: () => run.close >= 10 },
+  { id: 'slide20', icon: '↓', name: 'Slippery', desc: 'Slide under 20 overhead hazards in one run', test: () => run.slides >= 20 },
+  { id: 'tour', icon: '◎', name: 'World Tour', desc: 'Run through all five worlds in one run', test: () => run.biomes.size >= NB },
+  { id: 'shield', icon: '◈', name: 'Saved by the Bubble', desc: 'Let a shield absorb a hit', test: () => run.shieldHits > 0 },
+  { id: 'night', icon: '☾', name: 'Night Owl', desc: 'Keep running from dusk until dawn', test: () => run.nights > 0 },
+];
+function unlock(id) {
+  const a = ACH.find(a => a.id === id);
+  if (!a || achieved[id]) return;
+  achieved[id] = Date.now(); store.set('clawdRushAch', achieved);
+  run?.newAch.push(a);
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<i></i><div><small>ACHIEVEMENT UNLOCKED</small><b></b></div>`;
+  el.querySelector('i').textContent = a.icon; el.querySelector('b').textContent = a.name;
+  $('toasts').append(el);
+  setTimeout(() => el.remove(), 4000);
+  audio.achievement();
+}
+function checkAch() { for (const a of ACH) if (!achieved[a.id] && a.test?.()) unlock(a.id); }
+
+function showMenu() {
+  $('menu-best').textContent = best; $('menu-runs').textContent = stats.runs;
+  $('ach-count').textContent = `${Object.keys(achieved).length}/${ACH.length}`;
+  ui.show('menu');
+  snapAt = performance.now() + 500; // let the menu camera settle first
+}
+function toMenu() {
+  obstacles.forEach(o => scene.remove(o.group)); obstacles = []; clearPickups(); kingOff();
+  P.y = P.vy = P.kx = P.kv = 0; P.air = false; P.duck = false; P.duckT = 0;
+  state = 'start';
+  showMenu();
+}
+function showOver() {
+  const s = Math.floor(score), el = $('over-score'), t0 = performance.now();
+  $('over-title').textContent = run.newBest ? 'NEW BEST!' : 'GAME OVER';
+  $('over-title').classList.toggle('best', run.newBest);
+  const count = () => { const k = Math.min(1, (performance.now() - t0) / 900); el.textContent = Math.floor(s * (1 - Math.pow(1 - k, 3))); if (k < 1 && state === 'over') requestAnimationFrame(count); };
+  count();
+  $('st-dist').textContent = Math.floor(run.dist) + ' m';
+  $('st-gems').textContent = run.gems;
+  $('st-mult').textContent = '×' + Math.min(5, 1 + Math.floor(run.bestCombo / 8));
+  $('st-close').textContent = run.close;
+  postBest();
+  const list = $('over-ach'); list.replaceChildren();
+  for (const a of run.newAch) { const d = document.createElement('div'); d.textContent = `★ ${a.name}: ${a.desc}`; list.append(d); }
+  ui.show('over');
+}
+// ---------- Online leaderboard ----------
+// Sends your best score once it beats what was last posted (so a run played offline or before you picked a name still counts later).
+async function postBest() {
+  const el = $('over-rank'); el.textContent = '';
+  if (!LEADERBOARD) return;
+  if (!settings.name) { el.textContent = 'Pick a leaderboard name in Settings to post your best score.'; return; }
+  if (best <= settings.postedBest) return;
+  el.textContent = 'Posting your best score…';
+  try {
+    const r = await fetch(LEADERBOARD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: settings.name, score: best, version: VERSION }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    settings.postedBest = best; saveSettings();
+    el.textContent = `Your best (${best}) is #${d.rank} on the leaderboard.`;
+  } catch { el.textContent = 'Leaderboard offline: your best will be posted after a later run.'; }
+}
+async function renderLeaders() {
+  const list = $('lb-list'), row = (t, cls) => { const li = document.createElement('li'); li.className = cls; li.textContent = t; return li; };
+  list.replaceChildren(row('Loading…', 'msg'));
+  try {
+    const r = await fetch(LEADERBOARD), rows = await r.json();
+    if (!r.ok) throw new Error();
+    list.replaceChildren(...(rows.length ? rows.map(x => { const li = row(x.name, x.name === settings.name ? 'me' : ''); const b = document.createElement('b'); b.textContent = x.score; li.append(b); return li; }) : [row('No scores yet. Be the first!', 'msg')]));
+  } catch { list.replaceChildren(row('Could not reach the leaderboard. Check your connection.', 'msg')); }
+}
+function pause() { if (state !== 'play') return; state = 'pause'; P.hold = false; ui.show('pause'); }
+function resume() { if (state !== 'pause') return; state = 'play'; ui.show(null); }
+function openPanel(id) { ui.back = ui.cur; if (id === 'achievements' || id === 'leaders') { showTab(id === 'leaders' ? 'lb' : 'ach'); id = 'achievements'; } if (id === 'settings') syncSettings(); if (id === 'wardrobe') renderWardrobe(); ui.show(id); }
+function renderWardrobe() {
+  for (const [slot, set, el] of [['hat', HATS, 'w-hat'], ['extra', EXTRAS, 'w-extra']]) {
+    const grid = $(el); grid.replaceChildren();
+    for (const [key, item] of Object.entries(set)) {
+      const b = document.createElement('button'); b.className = 'wtile' + (settings[slot] === key ? ' on' : '');
+      const sw = document.createElement('i'); // swatch in the item's main colour
+      sw.style.setProperty('--sw', item.parts.length ? '#' + item.parts[item.parts.length > 2 && slot === 'hat' ? 1 : 0][6].toString(16).padStart(6, '0') : 'transparent');
+      if (!item.parts.length) sw.style.border = '2px dashed var(--line)';
+      b.append(sw, item.name);
+      b.addEventListener('click', () => { settings[slot] = key; saveSettings(); wear(); audio.init(); audio.click(); renderWardrobe(); });
+      grid.append(b);
+    }
+  }
+  const fg = $('w-face'); fg.replaceChildren();
+  const tile = (label, on, fn, thumb) => {
+    const b = document.createElement('button'); b.className = 'wtile' + (on ? ' on' : ''); const sw = document.createElement('i');
+    if (thumb) { sw.className = 'face'; sw.style.backgroundImage = `url(${thumb})`; } else sw.style.setProperty('--sw', '#dd775b');
+    b.append(sw, label); b.addEventListener('click', fn); fg.append(b);
+  };
+  tile('Clawd', settings.face !== 'photo', () => { settings.face = 'none'; saveSettings(); wear(); audio.click(); renderWardrobe(); });
+  if (faceSaved) tile('My face', settings.face === 'photo', () => { settings.face = 'photo'; saveSettings(); wear(); audio.click(); renderWardrobe(); }, faceCv.toDataURL());
+  tile(faceSaved ? 'New photo' : 'Upload photo', false, () => $('face-file').click());
+  $('face-tools').hidden = !faceSaved; $('face-pixel').checked = !!settings.facePixel;
+  for (const id of ['face-zoom', 'face-y', 'face-pixel']) $(id).disabled = !facePhoto; // the saved face is already cropped; sliders work on a fresh upload
+}
+function closePanel() { ui.show(ui.back || 'menu'); }
+function showTab(t) { // achievements and leaderboard share one screen, one tab each
+  document.querySelectorAll('#achievements [data-tab]').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-selected', b.dataset.tab === t); });
+  document.querySelectorAll('#achievements [data-pane]').forEach(p => p.classList.toggle('on', p.dataset.pane === t));
+  t === 'lb' ? renderLeaders() : renderAch();
+}
+document.querySelectorAll('#achievements [data-tab]').forEach(b => b.addEventListener('click', e => { audio.click(); showTab(b.dataset.tab); e.currentTarget.blur(); }));
+function renderAch() {
+  const list = $('ach-list'); list.replaceChildren();
+  for (const a of ACH) {
+    const d = document.createElement('div'); d.className = 'ach' + (achieved[a.id] ? ' got' : '');
+    d.innerHTML = '<i></i><div><b></b><span></span></div>';
+    d.querySelector('i').textContent = achieved[a.id] ? a.icon : '?'; d.querySelector('b').textContent = a.name; d.querySelector('span').textContent = a.desc;
+    list.append(d);
+  }
+}
+const ACTIONS = {
+  play: startRun, restart: startRun, resume, menu: toMenu, back: closePanel,
+  settings: () => openPanel('settings'), achievements: () => openPanel('achievements'), leaders: () => openPanel('leaders'), wardrobe: () => openPanel('wardrobe'),
+  story: () => startStory(), skip: () => endStory(),
+};
+document.addEventListener('mouseover', e => { const b = e.target.closest?.('.btn, .vcard, .wtile'); if (b && !b.contains(e.relatedTarget)) audio.hover(); });
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => { audio.init(); audio.click(); ACTIONS[b.dataset.act](); e.currentTarget.blur(); }));
+$('pause-btn').addEventListener('click', e => { pause(); e.currentTarget.blur(); });
+function cycleCam() { // 1x -> 2x -> 3x -> 1x, saved
+  settings.cam = settings.cam % 3 + 1; saveSettings(); showCam(); audio.click();
+  hint(`CAMERA DEPTH ${settings.cam}×`, 1200);
+}
+const VIEWS = ['SIDE', 'CHASE', '1ST PERSON'];
+const showCam = () => {
+  $('cam-btn').textContent = `CAM ${settings.cam}×`; $('set-cam').value = String(settings.cam);
+  $('set-view').value = String(settings.view); $('set-weather').value = settings.weather;
+  document.querySelectorAll('.vcard').forEach(c => c.classList.toggle('on', +c.dataset.view === settings.view));
+  $('cam-btn').style.display = settings.view === 2 ? 'none' : ''; // depth means nothing from Clawd's eyes
+};
+// Menu snapshots: render the live scene from each view into its card (a demo obstacle ahead so you see how they face you).
+// Drawn into a 16:9 corner of the main canvas right before the real frame renders over it, so nothing flickers.
+let snapAt = 0;
+const _sp = new V3(), _sl = new V3(), _sq = new THREE.Quaternion(), _sz = new THREE.Vector2();
+function snapViews(now) {
+  if (!snapAt || now < snapAt || state !== 'start') return;
+  snapAt = now + 8000; // refresh slowly while the menu is open (time of day keeps moving)
+  const src = renderer.domElement, pr = renderer.getPixelRatio(); renderer.getSize(_sz);
+  const w = Math.min(_sz.x, 480), h = Math.min(_sz.y, w * 9 / 16), vw = h * 16 / 9;
+  const a0 = camera.aspect, f0 = camera.fov, yaw = clawdG.rotation.y; _sp.copy(camera.position); _sq.copy(camera.quaternion);
+  const kind = BIOMES[biomeAt(scroll + 7)].obstacles.find(k => !OVERHEAD.has(k)) ?? 'cactus', demo = makeObstacle(kind, CX + 7 / K);
+  renderer.setViewport(0, 0, vw, h); camera.aspect = 16 / 9;
+  document.querySelectorAll('.vcard canvas').forEach((c, v) => {
+    const fov = viewPose(v, 16 / 9, 7, P.kx * K, 0, 0, 0, 1, camera.position, _sl);
+    camera.up.set(0, 1, 0); camera.lookAt(_sl); camera.fov = fov; camera.updateProjectionMatrix();
+    camera.layers[v === 2 ? 'disable' : 'enable'](1);
+    clawdG.rotation.y = v ? Math.PI / 2 : 0; demo.group.rotation.y = v ? -Math.PI / 2 : 0; demo.group.scale.z = v ? demo.w * K / demo.dmax : 1;
+    uploadBoxes(); renderer.render(scene, camera);
+    c.getContext('2d').drawImage(src, 0, src.height - h * pr, vw * pr, h * pr, 0, 0, c.width, c.height); // GL draws bottom-up
+  });
+  scene.remove(demo.group);
+  renderer.setViewport(0, 0, _sz.x, _sz.y); camera.layers.enable(1);
+  camera.aspect = a0; camera.fov = f0; camera.position.copy(_sp); camera.quaternion.copy(_sq); camera.updateProjectionMatrix();
+  clawdG.rotation.y = yaw;
+}
+let viewPick = null;
+function syncViewPick() { // the view can only be changed on the start menu
+  const on = state === 'start';
+  if (on === viewPick) return;
+  viewPick = on; $('set-view').disabled = !on;
+}
+function cycleView() { // side -> chase -> first person -> side, saved
+  settings.view = (settings.view + 1) % 3; saveSettings(); showCam(); audio.click();
+  hint(`VIEW: ${VIEWS[settings.view]}`, 1200);
+}
+document.querySelectorAll('.vcard').forEach(c => c.addEventListener('click', e => {
+  settings.view = +c.dataset.view; saveSettings(); showCam(); audio.init(); audio.click(); e.currentTarget.blur();
+}));
+$('set-weather').addEventListener('change', e => { settings.weather = e.target.value; saveSettings(); if (state !== 'story' && env.biome >= 0) { env.weather = pickWeather(env.biome); env.weatherT = 35 + rand() * 30; } }); // applies now (fades in)
+$('set-view').addEventListener('change', e => { settings.view = +e.target.value; saveSettings(); showCam(); });
+$('cam-btn').addEventListener('click', e => { cycleCam(); e.currentTarget.blur(); });
+
+// Settings
+const QUALITY = [
+  { name: 'Low', pr: 1, rays: 4, gi: 0, refl: 0, fx: 0.5 },
+  { name: 'Medium', pr: 1.25, rays: 6, gi: 1, refl: 0, fx: 0.8 },
+  { name: 'High', pr: 1.5, rays: 8, gi: 1, refl: 1, fx: 1 },
+  { name: 'Ultra', pr: 2, rays: 12, gi: 1, refl: 1, fx: 1 },
+];
+let qLevel = 2;
+const qFx = () => QUALITY[qLevel].fx;
+function applyQuality(l) {
+  qLevel = l; const q = QUALITY[l];
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.pr));
+  RTU.uRtRays.value = q.rays; RTU.uRtGI.value = q.gi; RTU.uRtRefl.value = q.refl;
+  resize();
+  updateRenderInfo();
+}
+function updateRenderInfo() {
+  const q = QUALITY[qLevel];
+  $('render-info').textContent = `Renderer: WebGL 2 · ${q.name}${settings.quality === 'auto' ? ' (auto)' : ''} · ${q.rays} shadow rays/pixel · ` +
+    `${renderer.getPixelRatio()}× resolution${q.gi ? ' · AO + colour bleed' : ''}${q.refl ? ' · ray-traced reflections' : ''}. ` +
+    (navigator.gpu ? 'WebGPU is available in this browser but not used: the ray tracing is a GLSL patch on Three\'s WebGL 2 materials.' : 'WebGPU is not available in this browser.');
+}
+function syncSettings() {
+  $('set-quality').value = String(settings.quality); $('set-music').value = settings.music; $('set-sfx').value = settings.sfx;
+  $('set-shake').value = settings.shake; $('set-fps').checked = settings.fps; $('set-name').value = settings.name; updateRenderInfo();
+}
+$('set-name').addEventListener('input', e => { settings.name = e.target.value.trim(); settings.postedBest = 0; saveSettings(); }); // new name: post the best again under it
+$('menu-ver').textContent = 'v' + VERSION; $('set-ver').textContent = 'Claude Rush v' + VERSION;
+if (!LEADERBOARD) { $('lb-btn').remove(); $('lb-tab').remove(); $('name-row').remove(); }
+$('set-quality').addEventListener('change', e => { settings.quality = e.target.value === 'auto' ? 'auto' : +e.target.value; saveSettings(); applyQuality(settings.quality === 'auto' ? 2 : settings.quality); });
+for (const k of ['music', 'sfx', 'shake']) $('set-' + k).addEventListener('input', e => { settings[k] = +e.target.value; saveSettings(); audio.applyVolumes(); });
+$('set-fps').addEventListener('change', e => { settings.fps = e.target.checked; saveSettings(); $('fps').style.display = settings.fps ? 'block' : 'none'; });
+$('fps').style.display = settings.fps ? 'block' : 'none';
+$('set-cam').addEventListener('change', e => { settings.cam = +e.target.value; saveSettings(); showCam(); });
+showCam();
+
+// Adaptive quality: step down when frames run long, step up when there is clear headroom.
+// A browser frame cap (Chrome Energy Saver, macOS Low Power Mode) pins frames at a steady 33 ms however cheap they are;
+// lowering quality can't fix that, so when a step down doesn't help, restore the old level and stop chasing it.
+const perf = { t: 0, n: 0, sq: 0, blockUp: 0, testFrom: -1, testAvg: 0, capLock: false, capped: false, warned: false };
+const capHint = () => { if (!perf.warned) { perf.warned = true; hint('BROWSER IS CAPPING AT 30 FPS · TURN OFF ENERGY SAVER / LOW POWER MODE', 5000); } };
+function sampleQuality(dt, now) {
+  if (document.hidden || dt > 100 || state === 'story') return; // never re-shade mid-cutscene
+  perf.t += dt; perf.n++; perf.sq += dt * dt;
+  if (perf.t < 1500) return;
+  const avg = perf.t / perf.n, jitter = Math.sqrt(Math.max(0, perf.sq / perf.n - avg * avg));
+  perf.t = perf.n = perf.sq = 0;
+  perf.capped = avg > 31 && avg < 36 && jitter < 3; // steady 30 Hz
+  if (settings.quality !== 'auto') { if (perf.capped && qLevel === 0) capHint(); return; } // Low is too cheap to be GPU-bound at 30
+  if (perf.capLock) { if (avg < 25) perf.capLock = false; else return; } // cap lifted (e.g. plugged in) -> adapt again
+  if (perf.testFrom >= 0) {
+    const from = perf.testFrom; perf.testFrom = -1;
+    if (avg > perf.testAvg * 0.9) { applyQuality(from); perf.capLock = true; capHint(); return; } // step down didn't help: a cap, not GPU load
+  }
+  if (avg > 18.5 && qLevel > 0) { perf.testFrom = qLevel; perf.testAvg = avg; applyQuality(qLevel - 1); perf.blockUp = now + 30000; }
+  else if (avg < 10 && qLevel < 3 && now > perf.blockUp) applyQuality(qLevel + 1);
+}
+
+// ---------- Story: a ~10 s in-engine heist cutscene (three shots + captions), skippable with Esc / Space / click ----------
+// The Rogue Clawds: three villain versions of Clawd (own colour, glowing eyes, outfit) built from the same rects as him.
+function makeRig(col, eyeCol, extra) {
+  const g = new THREE.Group(), add = m => { const x = new THREE.Mesh(cube, m); g.add(x); return x; }, body = mat(col, 0.5);
+  const r = { g, legs: [0, 1, 2, 3].map(() => add(body)), body: add(body), lh: add(body), rh: add(body),
+    eyes: [add(mat(eyeCol, 0.3, true)), add(mat(eyeCol, 0.3, true))], extra: extra.map(e => [add(mat(e[6], 0.5)), e]) };
+  r.eyes.forEach(e => e.userData.noRT = true);
+  g.visible = false; scene.add(g);
+  return r;
+}
+function poseRig(r, t, running) {
+  const sw = Math.sin(t * 15), by = running ? -Math.abs(sw) * 2 : -2 * Math.abs(Math.sin(t * 4)), body = -by * U;
+  [11, 32, 64, 85].forEach((lx, i) => clawdRect(r.legs[i], lx, 60, 11, 25 - (running ? 10 * Math.max(0, i % 2 ? sw : -sw) : 0), 0.3, 0, 0));
+  clawdRect(r.body, 11, 0, 85, 65, D, 0, body);
+  clawdRect(r.lh, 0, 21 + (running ? sw * 3 : 0), 22, 23, 0.26, 0, body);
+  clawdRect(r.rh, 85, 21 - (running ? sw * 3 : 0), 22, 23, 0.26, 0, body);
+  clawdRect(r.eyes[0], 25, 14, 11, 7, 0.02, F + 0.012, body); // narrow, glowing: up to no good
+  clawdRect(r.eyes[1], 72, 14, 11, 7, 0.02, F + 0.012, body);
+  for (const [m, e] of r.extra) clawdRect(m, e[0], e[1], e[2], e[3], e[4], e[5], body);
+}
+const VILLAINS = [
+  makeRig(0x3d3550, 0xff3b3b, [[11, 9, 85, 14, 0.02, F + 0.005, 0x111014]]), // Shadow Clawd: bandit mask
+  makeRig(0x56803f, 0xffd23b, [[70, 10, 17, 15, 0.03, F + 0.03, 0x111111], [11, 12, 85, 3, D + 0.02, 0, 0x111111],
+    [20, -10, 9, 10, 0.2, 0, 0xe8e0c8], [78, -10, 9, 10, 0.2, 0, 0xe8e0c8]]), // Moss Clawd: eyepatch + horns
+  makeRig(0x7b2d2d, 0xffffff, [[8, -6, 91, 8, D + 0.06, 0, 0x1d1d22], [30, -22, 47, 16, D * 0.8, 0, 0x1d1d22],
+    [46, -19, 15, 9, 0.03, D * 0.4 + 0.02, 0xf2f2f2]]), // Rust Clawd: pirate hat with a skull patch
+];
+// A token: the orange starburst, built from twelve uneven block arms around a hub (voxel style, like everything else)
+const TOKEN = 0xda7756;
+function makeToken(parent, size) {
+  const g = new THREE.Group(), m = mat(TOKEN, 0.45, true);
+  TOKEN_ARMS.forEach((len, i) => {
+    const a = i / 12 * Math.PI * 2 + 0.12, b = new THREE.Mesh(cube, m);
+    b.scale.set(len * 0.5, 0.1, 0.08); b.position.set(Math.cos(a) * len * 0.25, Math.sin(a) * len * 0.25, 0); b.rotation.z = a;
+    b.userData.noRT = true; g.add(b); // rotated: an axis-aligned RT box would cast a square shadow
+  });
+  const hub = new THREE.Mesh(cube, m); hub.scale.set(0.3, 0.3, 0.1); hub.rotation.z = 0.4; hub.userData.noRT = true; g.add(hub);
+  g.scale.setScalar(size); parent.add(g); return g;
+}
+// The Token Vault: a chest heaped with tokens
+const chest = new THREE.Group();
+const cbox = (c, x, y, z, w, h, d, glow) => { const m = new THREE.Mesh(cube, mat(c, 0.6, glow)); m.position.set(x, y, z); m.scale.set(w, h, d); chest.add(m); return m; };
+cbox(0x7a4a22, 0, 0.17, 0, 0.7, 0.34, 0.45); cbox(0x3a3f4a, 0, 0.17, 0, 0.74, 0.06, 0.49); // wood, iron bands
+cbox(0x3a3f4a, -0.32, 0.17, 0, 0.06, 0.36, 0.49); cbox(0x3a3f4a, 0.32, 0.17, 0, 0.06, 0.36, 0.49);
+cbox(TOKEN, 0, 0.27, 0.24, 0.1, 0.12, 0.03, true).userData.noRT = true; // lock
+const lid = cbox(0x8f5a2b, 0, 0.5, -0.2, 0.72, 0.4, 0.08); // propped open behind
+for (const [x, z, sz, ry] of [[-0.17, 0.04, 0.38, 0.3], [0.14, 0.07, 0.34, -0.4], [0, -0.07, 0.44, 0.1], [0.22, -0.1, 0.3, 0.6], [-0.06, 0.12, 0.28, -0.2]])
+  makeToken(chest, sz).position.set(x, 0.34 + sz * 0.35, z), chest.children.at(-1).rotation.y = ry; // heaped with tokens
+// the trail: tokens that tumble out of the chest as the thieves run, landing on the road
+const trail = Array.from({ length: 18 }, () => ({ g: makeToken(scene, 0.32), x: 0, y: 0, z: 0, vx: 0, vy: 0, spin: 0 }));
+trail.forEach(k => k.g.visible = false);
+let trailI = 0;
+chest.visible = false; scene.add(chest);
+
+const STORY = [ // [from s, to s, caption]
+  [0.3, 2.8, 'The Token Vault kept five worlds running.'],
+  [3.3, 6.0, 'Until the Rogue Clawds came to loot every token.'],
+  [6.4, 8.3, 'Now Clawd chases them down, token by token.'],
+];
+const STORY_END = 9.8, ARRIVE = 4.2, GRAB = 4.5, FLEE = 5.0, CHASE = 6.2;
+let storyTok = 0, storyT = 0, storyShot = -1, storyCut = false, storyCap = null, storySparked = false, storySave = null;
+function startStory() {
+  if (state !== 'start') return;
+  storySave = { tod: env.tod, scroll, weather: env.weather, weatherT: env.weatherT, cur: { ...env.cur } }; // the story borrows the world; hand it back unchanged
+  state = 'story'; storyT = 0; storyShot = -1; storyCap = null; storySparked = false;
+  // one fixed light for the whole scene: low warm morning sun from the front-left, so it lights the thieves' faces as they
+  // run in from the right, the vault's front, and Clawd's back in the chase; clear skies; the clock stops (see updateEnv)
+  env.tod = 0.05; env.weather = 'clear'; env.weatherT = 999; env.snowK = 0; Object.assign(env.cur, WEATHER.clear);
+  chest.visible = true;
+  audio.init(); loadVoice();
+  ui.show('story');
+}
+// Narration: the browser's built-in speech (offline macOS voices), at the effects volume; music ducks under it
+const narrator = typeof speechSynthesis === 'undefined' ? null : speechSynthesis;
+// Pre-recorded AI narration (rush/voice/story-N.mp3, made by make-narration.py) wins when present; otherwise the built-in speech voice
+const voiceBuf = [];
+let voiceRaw = null, voiceSrc = null;
+async function loadVoice() {
+  // voice.json lists the generated files ([] until make-narration.py runs), so a game without narration makes no failing requests
+  voiceRaw ??= fetch('rush/voice/voice.json').then(r => r.json()).catch(() => []).then(files =>
+    STORY.map((_, i) => files[i] ? fetch('rush/voice/' + files[i]).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null));
+  const raws = await voiceRaw;
+  for (let i = 0; i < STORY.length; i++) if (!voiceBuf[i] && audio.ctx) {
+    const raw = await raws[i];
+    if (raw) voiceBuf[i] = await audio.ctx.decodeAudioData(raw.slice(0)).catch(() => null);
+  }
+  $('story-credit').classList.toggle('on', voiceBuf.some(Boolean)); // AI voice: say so on screen
+}
+function stopVoice() { try { voiceSrc?.stop(); } catch {} voiceSrc = null; narrator?.cancel(); }
+function narrate(i, text) {
+  stopVoice();
+  if (voiceBuf[i] && audio.ctx) { // through the effects bus, so the effects volume and mute apply
+    voiceSrc = audio.ctx.createBufferSource(); voiceSrc.buffer = voiceBuf[i]; voiceSrc.connect(audio.sfxBus); voiceSrc.start();
+    audio.duckMusic(0.35, voiceBuf[i].duration);
+    return;
+  }
+  if (!narrator || settings.muted || !settings.sfx) return;
+  const u = new SpeechSynthesisUtterance(text), v = narrator.getVoices().filter(v => v.lang.startsWith('en'));
+  // most natural first: downloaded Premium / Enhanced voices, Chrome's online Google voices, then the built-in compact ones
+  const rank = v => /Premium/.test(v.name) ? 5 : /Enhanced/.test(v.name) ? 4 : /^Google UK English Male|^Google US English/.test(v.name) ? 3 : /^(Daniel|Samantha)$/.test(v.name) ? 2 : /Novelty|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Albert|Fred|Junior|Ralph|Kathy|Grandma|Grandpa/.test(v.name) ? -1 : 1;
+  u.voice = v.sort((a, b) => rank(b) - rank(a) || (b.lang === 'en-GB') - (a.lang === 'en-GB'))[0] || null;
+  u.rate = 0.94; u.pitch = 1; u.volume = Math.min(1, settings.sfx * 1.2); // slightly slow, natural pitch: lowering it makes the compact voices sound more robotic
+  audio.duckMusic(0.35, 2.6);
+  narrator.speak(u);
+}
+function endStory() {
+  if (state !== 'story') return;
+  stopVoice();
+  env.tod = storySave.tod; scroll = storySave.scroll; env.weather = storySave.weather; env.weatherT = storySave.weatherT; Object.assign(env.cur, storySave.cur);
+  chest.visible = false; VILLAINS.forEach(v => v.g.visible = false); trail.forEach(k => k.g.visible = false);
+  $('story-cap').classList.remove('on'); $('story-title').classList.remove('on');
+  state = 'start'; showMenu();
+}
+function stepStory(dt) {
+  storyT += dt;
+  const t = storyT, cx = P.kx * K, shot = t < 3 ? 0 : t < CHASE ? 1 : 2;
+  if (shot !== storyShot) { storyShot = shot; storyCut = true; } // hard cut between shots
+  // the villains: rush in from the road ahead, grab the chest, flee with it
+  VILLAINS.forEach((v, i) => {
+    const home = cx + 3.4 + i * 0.95, z = [0.15, -0.35, 0.3][i], from = cx + 9 + i * 1.1; // spread along the road so each one reads
+    v.g.visible = t > 3;
+    let x = home, running = true, face = -Math.PI / 2; // facing Clawd
+    if (t < ARRIVE) x = from + (home - from) * smooth(3, ARRIVE, t);
+    else if (t < FLEE) { running = false; face = 0; } // stop at the vault and turn to camera: masks, patches and glowing eyes read
+    else { face = Math.PI / 2; x = t < CHASE ? home + (t - FLEE) * 2.5 : home + (CHASE - FLEE) * 2.5 + (t - CHASE) * 0.6; } // then pull away, just faster than him
+    v.g.position.set(x, 0, z); v.g.rotation.y = face;
+    poseRig(v, t + i * 0.4, running);
+  });
+  const carrier = VILLAINS[0].g.position; // Shadow Clawd, first to the vault, takes it
+  if (t < GRAB) chest.position.set(cx + 2.6, 0, 0);
+  else chest.position.set(carrier.x, 0.95 + Math.abs(Math.sin(t * 15)) * 0.03, carrier.z); // hoisted overhead
+  if (!storySparked && t > GRAB) { // loot grabbed: the tokens spill out of the vault and scatter
+    storySparked = true; audio.shieldBreak();
+    for (let i = 0; i < 70; i++) {
+      const a = rand() * Math.PI * 2;
+      emit({ life: 110 + rand() * 50, p: _p.set(chest.position.x + (rand() - 0.5) * 0.5, 1.1, (rand() - 0.5) * 0.4),
+        v: _v.set(Math.cos(a) * 0.03, 0.02 + rand() * 0.04, Math.sin(a) * 0.03), s: _s.setScalar(0.04 + rand() * 0.04),
+        g: 0.0006, drag: 0.985, spin: 0.2, settle: true, color: _c.set(rand() < 0.6 ? '#da7756' : '#ffb08a') });
+    }
+  }
+  if (t > FLEE && (storyTok += dt) > 0.22) { // stolen tokens tumble out of the chest as they run: the trail Clawd chases
+    storyTok = 0;
+    const k = trail[trailI++ % trail.length];
+    Object.assign(k, { x: chest.position.x, y: chest.position.y + 0.3, z: chest.position.z, vx: -0.6 - rand() * 0.8, vy: 1.6 + rand(), spin: 6 + rand() * 6 });
+    k.g.visible = true;
+  }
+  for (const k of trail) if (k.g.visible) { // fall, bounce once, then stand on the road spinning like a pickup
+    k.vy -= 9 * dt; k.y += k.vy * dt; k.x += k.vx * dt; k.vx *= 0.98;
+    if (k.y < 0.17) { k.y = 0.17; k.vy = Math.abs(k.vy) > 1 ? -k.vy * 0.35 : 0; k.vx *= 0.5; k.spin = Math.max(2.5, k.spin * 0.6); }
+    if (t > CHASE + 0.2) k.x -= 9 * dt; // the road scrolls under the chase
+    k.g.position.set(k.x, k.y, k.z); k.g.rotation.y += k.spin * dt;
+  }
+  if (t > CHASE + 0.2) scroll += dt * 9; // he gives chase down the road
+  const cap = STORY.find(([a, b]) => t >= a && t < b);
+  if (cap !== storyCap) {
+    storyCap = cap;
+    if (cap) { $('story-cap').textContent = cap[2]; narrate(STORY.indexOf(cap), cap[2]); }
+    $('story-cap').classList.toggle('on', !!cap);
+  }
+  $('story-title').classList.toggle('on', t > 8.4);
+  if (t > STORY_END) endStory();
+}
+const TOKEN_GLOW = new THREE.Color(TOKEN);
+const storyGlow = () => dynPoint(chest.position.x, chest.position.y + 0.55, chest.position.z, TOKEN_GLOW, 1.6); // the vault's glow
+$('story').addEventListener('click', e => { if (!e.target.closest('button')) endStory(); });
+
+// ---------- Input ----------
+addEventListener('keydown', e => {
+  if (e.target.closest?.('input, select')) return;
+  if (state === 'story') { // any of these skips the cutscene; nothing else reacts
+    if (!e.repeat && (e.code === 'Space' || e.code === 'Escape' || e.code === 'Enter')) { e.preventDefault(); endStory(); }
+    return;
+  }
+  const jumpKey = e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW';
+  if (jumpKey || e.code === 'ArrowDown' || e.code === 'KeyS') e.preventDefault();
+  if (e.repeat) return;
+  if (jumpKey || e.code === 'Enter') { if (state === 'pause' && ui.cur === 'pause') resume(); else jump(); }
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') setDuck(true);
+  if (e.code === 'KeyC' && settings.view !== 2) cycleCam();
+  if (e.code === 'KeyV' && state === 'start') cycleView(); // view is picked before a run, not mid-run
+  if (e.code === 'KeyM') { settings.muted = !settings.muted; saveSettings(); audio.applyVolumes(); }
+  if (e.code === 'KeyP') state === 'play' ? pause() : state === 'pause' && ui.cur === 'pause' && resume();
+  if (e.code === 'Escape') {
+    if (ui.cur === 'settings' || ui.cur === 'achievements' || ui.cur === 'wardrobe') closePanel();
+    else if (state === 'play') pause();
+    else if (state === 'pause') resume();
+    else if (state === 'over') toMenu();
+    else if (state === 'start') location.href = 'index.html';
+  }
+});
+addEventListener('keyup', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') P.hold = false;
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') setDuck(false);
+});
+let touchY = null, swiped = false; // touch: swipe up = jump (keep finger down = higher), swipe down = slide; tap only starts/restarts. Mouse: click = jump
+renderer.domElement.addEventListener('pointerdown', e => { touchY = e.clientY; swiped = false; if (e.pointerType === 'mouse' || state !== 'play') jump(); });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (touchY === null || swiped) return;
+  const dy = e.clientY - touchY;
+  if (dy > 30) { swiped = true; setDuck(true); } else if (dy < -30 && e.pointerType !== 'mouse') { swiped = true; jump(); }
+});
+addEventListener('pointerup', () => { touchY = null; P.hold = false; if (P.duck) setDuck(false); });
+addEventListener('blur', pause);
+document.addEventListener('visibilitychange', () => document.hidden && pause());
+
+// ---------- Frame ----------
+function resize() {
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(wrap);
+
+const _gq = new THREE.Quaternion(), _ge = new THREE.Euler();
+function renderPickups(t) {
+  dynN = 0;
+  for (let i = 0; i < GEM_N; i++) {
+    const g = gems[i];
+    if (!g) { gemMesh.setMatrixAt(i, ZERO); continue; }
+    const wx = (g.x - CX) * K, wy = g.y * K + Math.sin(t * 3 + g.x * 0.05) * 0.03;
+    _m.compose(_p.set(wx, wy, 0), _gq.setFromEuler(_ge.set(0, t * 2.5 + g.x * 0.02, t * 0.8)), _s.set(1, 1, 1)); // spins like a coin, slowly turning
+    gemMesh.setMatrixAt(i, _m);
+    dynPoint(wx, wy, 0, GEM_GLOW, 0.55);
+  }
+  gemMesh.instanceMatrix.needsUpdate = true;
+  powerBeam.visible = !!power;
+  if (power) {
+    const p = POWER[power.kind], wx = (power.x - CX) * K, wy = power.y * K + Math.sin(t * 2.5) * 0.06;
+    p.group.position.set(wx, wy, 0); p.group.rotation.set(t * 0.7, t * 1.6, 0);
+    powerBeam.position.set(wx, wy / 2, 0); powerBeam.scale.set(0.12, wy, 0.12); powerBeam.material.color.copy(p.c);
+    dynPoint(wx, wy, 0, p.c, 1.4);
+  }
+  for (const o of obstacles) {
+    const cy = Math.cos(o.group.rotation.y), sy = Math.sin(o.group.rotation.y); // glow follows the part when the obstacle turns
+    for (const [gx, gy, c, s] of o.glows) dynPoint(o.group.position.x + cy * gx + sy * 0.2, o.group.position.y + gy, -sy * gx + cy * 0.2, c, s);
+    if (state === 'play' && !o.passed && !o.dead) // warm marker = jump it, gold under overhead = slide
+      dynPoint(o.group.position.x, 0.04, 0.36, o.overhead ? HAZ_SLIDE : HAZ_JUMP, Math.max(0.7, o.w * K * 1.6) * (0.85 + 0.15 * Math.sin(t * 8)));
+  }
+  const shieldOn = run && run.shield && (state === 'play' || state === 'pause');
+  bubble.visible = shieldOn;
+  if (shieldOn) { bubble.position.set(clawdG.position.x, clawdG.position.y + 0.45, 0); bubble.material.uniforms.uAmt.value = 0.8 + Math.sin(t * 5) * 0.15; dynPoint(bubble.position.x, bubble.position.y, 0, POWER.shield.c, 1.2); }
+  const a = dynGlow.geometry.attributes;
+  a.position.needsUpdate = a.aColor.needsUpdate = a.aSize.needsUpdate = true;
+  dynGlow.geometry.setDrawRange(0, dynN);
+}
+
+const $score = $('score'), $hi = $('hi'), $mult = $('mult'), $gems = $('gems');
+const setText = (el, v) => { if (el._v !== v) { el._v = v; el.textContent = v; } };
+function updateHud() {
+  if (!run || (state !== 'play' && state !== 'pause')) return;
+  $('danger').style.opacity = kingE ? (kingE * (0.75 + 0.25 * Math.sin(performance.now() / 160))).toFixed(2) : 0;
+  setText($score, String(Math.floor(score)).padStart(5, '0'));
+  setText($hi, 'HI ' + String(Math.max(best, Math.floor(score))).padStart(5, '0'));
+  const m = mult(); setText($mult, '×' + m); $mult.classList.toggle('hot', m > 1);
+  setText($gems, String(run.gems));
+  $('pw-shield').classList.toggle('on', run.shield);
+  for (const k of ['magnet', 'double', 'bike']) {
+    const el = $('pw-' + k); el.classList.toggle('on', run[k] > 0);
+    if (run[k] > 0) el.style.setProperty('--p', (run[k] / POWER[k].dur).toFixed(3));
+  }
+}
+
+let fpsN = 0, fpsT = 0;
+function render(dt, now) {
+  const t = now / 1000;
+  if (state === 'story') stepStory(dt);
+  RTU.uTime.value = t; RTU.uScroll.value = scroll;
+  updateEnv(dt, t);
+  updateCamera(dt, t);
+  poseClawd(t);
+  sceneryG.position.x = -scroll;
+  groundTex.offset.x = scroll / 5;   // ground tiles are 5 world units wide (200 / 40 repeats)
+  trackTex.offset.x = scroll / 2;
+  planets.forEach(p => p.mesh.position.x = ((p.x - scroll * 0.03 + 30) % 60 + 60) % 60 - 30);
+  sky.position.copy(camera.position);
+  for (const g of islands) g.position.y = g.userData.y + Math.sin(t * 0.5 + g.userData.ph) * 0.25;
+  for (const b of birds) if (b.g.visible) b.wings.forEach((w, i) => w.rotation.x = Math.sin(t * 14 + b.v * 40) * 0.7 * (i ? -1 : 1));
+  glowU.uPx.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+  renderPickups(t);
+  if (state === 'story') storyGlow();
+  snapViews(now);
+  uploadBoxes();
+  renderer.render(scene, camera);
+  updateHud(); syncViewPick();
+  fpsN++; fpsT += dt;
+  if (fpsT > 0.5) { if (settings.fps) $('fps').textContent = `${Math.round(fpsN / fpsT)} FPS · ${QUALITY[qLevel].name} · ${rtN} RT boxes${perf.capped ? ' · steady 30 Hz (browser cap?)' : ''}`; fpsN = fpsT = 0; }
+}
+
+let last = performance.now(), acc = 0;
+function loop(now) {
+  const dt = Math.min(now - last, 250); last = now;
+  if (state === 'over') crashT += dt / 1000; else crashT = 9;
+  if (slowHold > 0) slowHold -= dt; else slowA = Math.max(0, slowA - dt / 700);
+  if (state !== 'play') slowA = 0;
+  timeScale = state === 'over' ? 0.25 + 0.75 * smooth(0.9, 1.6, crashT) : 1 - 0.68 * slowA * slowA * (3 - 2 * slowA); // slow motion: crash, near miss
+  acc = Math.min(acc + dt * timeScale, 250);
+  for (; acc >= STEP; acc -= STEP) {
+    if (hitStop > 0) { hitStop--; continue; } // freeze-frame on impact
+    if (state === 'pause') continue;
+    if (state === 'play') update(); else if (state === 'over') { overT++; overStep(); }
+    stepSquash();
+    stepConfetti();
+    stepWorld();
+  }
+  render(dt / 1000, now);
+  sampleQuality(dt, now);
+  requestAnimationFrame(loop);
+}
+
+// ---------- Boot: build everything, compile every shader variant up front (no hitch on first obstacle), then show the menu ----------
+reset();
+state = 'start';
+resize();
+applyQuality(settings.quality === 'auto' ? 2 : settings.quality);
+audio.applyVolumes();
+genScenery();
+const warm = ['cactus', 'stump', 'spike', 'tall', 'bug', 'pit'].map(k => makeObstacle(k, CX + 2 / K));
+for (const p of Object.values(POWER)) p.group.visible = true;
+bubble.visible = true; bikeG.visible = true;
+updateEnv(0.016, 0); uploadBoxes();
+(renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).catch(() => {}).then(() => {
+  warm.forEach(o => scene.remove(o.group));
+  for (const p of Object.values(POWER)) p.group.visible = false;
+  bubble.visible = false; bikeG.visible = false;
+  showMenu();
+  last = performance.now();
+  requestAnimationFrame(loop);
+});
+
+// console hooks for testing (module scope is private)
+window.game = {
+  get state() { return state; }, P, get obstacles() { return obstacles; }, set obstacles(v) { obstacles = v; }, get run() { return run; },
+  get speed() { return speed; }, set speed(v) { speed = v; if (run) run.base = v; }, get scroll() { return scroll; }, set scroll(v) { scroll = v; },
+  renderer, update, reset, startRun, fireBurst, makeCactus, makeBug, makeObstacle, env, applyQuality, get rtN() { return rtN; },
+  setScore: v => score = v, setSpawn: v => { if (run) run.gap = v * speed; }, setWeather: w => { env.weather = w; env.weatherT = 999; }, setTime: v => env.tod = v,
+  get gems() { return gems; }, spawnGem, startKing, get kingT() { return kingT; }, get boss() { return boss; }, BOSSES, get kingX() { return kingX; }, POWER, bikeG, get narrating() { return !!narrator?.speaking; }, narrate, loadVoice, get voiceFiles() { return voiceBuf.filter(Boolean).length; }, get slowA() { return slowA; }, get power() { return power; }, audio, camera, clawdG,
+};
+</script>
+</body>
+</html>

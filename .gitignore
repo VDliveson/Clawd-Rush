@@ -1,0 +1,13 @@
+# built outputs (make them with make-app.sh / release.sh / Xcode)
+Claude Rush.app/
+Claude-Rush.zip
+build/
+DerivedData/
+# per-user Xcode state
+xcuserdata/
+*.xcuserstate
+# local tooling
+.claude/
+supabase/.temp/
+.DS_Store
+__pycache__/

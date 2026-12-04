@@ -1,0 +1,329 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clawd Jump</title>
+<style>
+  body { margin: 0; height: 100vh; display: grid; place-items: center; background: #f5f4ef; font-family: monospace; }
+  canvas { width: min(800px, 96vw); image-rendering: pixelated; border-bottom: 2px solid #535353; touch-action: manipulation; }
+  p { color: #777; text-align: center; }
+</style>
+</head>
+<body>
+<div>
+  <canvas id="c" width="800" height="220"></canvas>
+  <p>Space / ↑ / tap to jump · ↓ to duck · M to mute · Esc for <a href="index.html" style="color:#DD775B">home</a></p>
+</div>
+<script>
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height, GROUND = H - 20, PX = 4, CPX = 6, STEP = 1000 / 60;
+const CLAWD = '#DD775B', DARK = '#535353', DEG = Math.PI / 180;
+
+// Motion values below come from the Codrops "Reverse-Engineering Claude AI's Mascot
+// Animations" breakdown, converted from GSAP seconds to 60fps frames.
+// Geometry + walk cycle come from walking.svg in github.com/Harriszed/claude-desktop-pet (offset to 0,0).
+const S = 0.5;                                   // mascot drawn in SVG units, scaled to game px
+const LEG_X = [11, 32, 64, 85];                  // legs: 11 wide, top at y=60, a planted leg is 25 tall (feet at y=85)
+const LEAN_ROT = [7, 8, 8, 9], LEAN_SCALE = [1.35, 1.3, 1.2, 1.15];
+// Walk: 7 leg-height frames played 0..6..0 over the cycle; legs 0+2 and 1+3 lift in turn. End times in %.
+const WALK_A = [25, 20, 15, 15, 10, 10, 10], WALK_B = [10, 10, 10, 15, 15, 20, 25];
+const WALK_SEQ = [[0, 5], [1, 11.67], [2, 21.67], [3, 33.33], [4, 36.67], [5, 46.67], [6, 55],
+                  [5, 61.67], [4, 71.67], [3, 83.33], [2, 86.67], [1, 96.67], [0, 100]];
+const WALK_CYCLE = 22;                           // svg plays 0.6s; sped up to ~0.36s so it reads as a run
+// Dino-style jump: full velocity on the press, no hang at the peak, heavier gravity on the way down.
+// ~90px high, ~0.45s in the air.
+const JUMP_V = 12, G_UP = 0.8, G_DOWN = 1.1, LAND = 6, BUFFER = 12;
+const CONFETTI_Y = [-65, -72, -76, -70, -58, -42, -22, 0], CONFETTI_FRAME = 7.5; // 125ms per frame
+// Flag waver (lose screen): 12 frames, first 3 raise the flag, loop replays from frame 4.
+// Hand pulls against the wave, body sways opposite, left hand drops on the lean frames.
+const HAND_EXTRA_X = [0, -6, -12, -14, -8, -2, 0, 0, -4, -10, -16, -18];
+const SWAY_X = [0, 0, -5, -5, 0, 4, 4, 4, 0, 0, -5, -5];
+const LEFT_HAND_Y = [0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 4, 4];
+const FLAG_FRAME = 6, FLAG_COLS = 7, FLAG_ROWS = 5;
+const CONFETTI_COLORS = ['#DD775B', '#F2C14E', '#6BA4E7', '#8BC48A', '#C9A3D9'];
+
+const CACTUS = [
+  '..XX..',
+  '..XX..',
+  'X.XX..',
+  'X.XX.X',
+  'XXXX.X',
+  '..XXXX',
+  '..XX..',
+  '..XX..',
+  '..XX..',
+];
+
+// Flying bug at head height: duck under it or jump over it. Two wing/leg frames.
+const BUG = [[
+  '.X....X.',
+  '..X..X..',
+  '.XXXXXX.',
+  'XXOXXOXX',
+  'XXXXXXXX',
+  '.X.XX.X.',
+], [
+  'X......X',
+  '.X....X.',
+  '.XXXXXX.',
+  'XXOXXOXX',
+  'XXXXXXXX',
+  'X..XX..X',
+]];
+const BUG_Y = 30, BUG_PX = 4; // bottom sits 30px above ground: clears a ducking Clawd, hits a standing one
+
+function drawSprite(rows, x, y, px, colors) {
+  rows.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch === '.') return;
+    ctx.fillStyle = colors[ch];
+    ctx.fillRect(x + c * px, y + r * px, px, px);
+  }));
+}
+
+// Retro blips synthesized with Web Audio (Anthropic publishes no official Clawd sounds)
+let actx, muted = false;
+function sfx(f1, f2, dur, type = 'square', vol = 0.06, delay = 0) {
+  if (!actx || muted) return;
+  const t = actx.currentTime + delay, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(actx.destination);
+  o.start(t); o.stop(t + dur);
+}
+const SFX = {
+  jump: () => sfx(420, 840, 0.09),
+  duck: () => sfx(220, 140, 0.06, 'triangle', 0.08),
+  point: () => { sfx(660, 660, 0.08); sfx(990, 990, 0.12, 'square', 0.06, 0.09); },
+  over: () => { sfx(330, 110, 0.35, 'sawtooth', 0.05); sfx(160, 60, 0.4, 'square', 0.04, 0.12); },
+};
+
+// p: body offset/rotation, eye shift, hand drop, per-leg height/rotation/stretch (pivot at the foot)
+function drawClawd(x, y, p) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, W, GROUND); ctx.clip(); // ground clip: stretched legs never poke through the floor
+  ctx.translate(x, y); ctx.scale(S, S);
+  ctx.fillStyle = CLAWD;
+  LEG_X.forEach((lx, i) => {
+    const ox = lx + 5.5, oy = 85;
+    ctx.save();
+    ctx.translate(ox, oy); ctx.rotate(p.legRot[i] * DEG); ctx.scale(1, p.legScale[i]); ctx.translate(-ox, -oy);
+    ctx.fillRect(lx, 60, 11, p.legH[i]);
+    ctx.restore();
+  });
+  ctx.translate(p.bx + 53, p.by + 65); ctx.rotate(p.rot * DEG); ctx.translate(-53, -65);
+  ctx.fillRect(11, 0, 85, 65);                                             // body
+  ctx.fillRect(0, 21 + p.hy + p.lhy, 22, 23);                              // left hand
+  ctx.save();
+  ctx.translate(p.rhx, p.hy);                                              // right hand + flag share one transform
+  ctx.fillRect(85, 21, 22, 23);
+  if (p.flag >= 0) drawFlag(p.flag);
+  ctx.restore();
+  ctx.fillStyle = '#1a1a1a';
+  const eh = p.dead ? 4 : 11, ey = p.dead ? 15 : 11;
+  ctx.fillRect(25 + p.ex, ey, 11, eh); ctx.fillRect(79 + p.ex, ey, 11, eh); // eyes
+  ctx.restore();
+}
+
+// White surrender flag on a pole in the right hand, drawn as square cells with a gray edge
+function drawFlag(f) {
+  const poleX = 103, top = -70, cell = 9, lift = Math.min(1, f / 3);
+  ctx.fillStyle = '#6b4a2b';
+  ctx.fillRect(poleX, top - 4, 5, 120);
+  for (let c = 0; c < FLAG_COLS; c++) for (let r = 0; r < FLAG_ROWS; r++) {
+    const wave = f < 3 ? 0 : Math.sin(f * 2 * Math.PI / 9 - c * 0.8) * 5 * (0.3 + c / FLAG_COLS);
+    // limp: cells hang down the pole; raised: they spread out to the right and wave
+    const x = poleX + 5 + c * cell * lift + r * cell * (1 - lift);
+    const y = top + r * cell * lift + c * cell * (1 - lift) + wave;
+    const edge = r === 0 || r === FLAG_ROWS - 1 || c === FLAG_COLS - 1;
+    ctx.fillStyle = edge ? '#9a9a9a' : '#ffffff';
+    ctx.fillRect(x, y, cell, cell);
+  }
+}
+
+const P = { x: 60, h: 85 * S, y: 0, vy: 0, air: false, landT: -1, buffer: 0, duck: false, duckT: 0 };
+const DUCK_BY = 20; // body drops 20 units so it sits on the ground, legs hidden behind it
+let overT = 0, obstacles, clouds, planets, bursts, speed, score, frame, state, best = +localStorage.clawdBest || 0, nextSpawn;
+
+function reset() {
+  overT = 0; P.y = P.vy = P.buffer = 0; P.air = false; P.landT = -1; P.duckT = 0;
+  obstacles = []; bursts = []; speed = 7; score = 0; frame = 0; nextSpawn = 60;
+  clouds = [{ x: 300, y: 70 }, { x: 650, y: 95 }];
+  planets = [
+    { x: 120, y: 30, r: 14, color: '#E8B07A' },
+    { x: 420, y: 22, r: 9, color: '#9FB7D9' },
+    { x: 560, y: 40, r: 18, color: '#C9A3D9', ring: true },
+  ];
+  state = 'play';
+}
+
+function jump() {
+  actx ??= new AudioContext(); // browsers only allow audio after a user gesture
+  if (state !== 'play') return reset();
+  if (!P.air) { P.vy = -JUMP_V; P.air = true; P.landT = -1; SFX.jump(); }
+  else P.buffer = BUFFER; // pressed just before landing: jump again the moment feet touch down
+}
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); jump(); }
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+    e.preventDefault();
+    if (!P.duck && state === 'play' && !P.air) SFX.duck();
+    P.duck = true;
+  }
+  if (e.code === 'KeyM') muted = !muted;
+  if (e.code === 'Escape') location.href = 'index.html';
+});
+addEventListener('keyup', e => { if (e.code === 'ArrowDown' || e.code === 'KeyS') P.duck = false; });
+cv.addEventListener('pointerdown', jump);
+
+function confetti(dir, delay) {
+  bursts.push({ t: -delay, dir, parts: Array.from({ length: 20 }, () => ({
+    a: Math.random(), b: Math.random() - 0.5, c: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+  })) });
+}
+
+function update() {
+  frame++;
+  const prev = Math.floor(score / 100);
+  score += speed / 60;
+  speed += 0.002;
+  if (Math.floor(score / 100) > prev) { confetti(1, 0); confetti(-1, 5 * CONFETTI_FRAME); SFX.point(); }
+
+  if (P.buffer > 0) P.buffer--;
+  if (P.air) {
+    P.vy += (P.vy < 0 ? G_UP : G_DOWN) + (P.duck ? 1.5 : 0); // holding down mid-air = fast fall
+    P.y += P.vy;
+    if (P.y >= 0) {
+      P.y = P.vy = 0; P.air = false;
+      if (P.buffer > 0) { P.buffer = 0; jump(); } else P.landT = 0;
+    }
+  }
+  if (P.landT >= 0 && ++P.landT > LAND) P.landT = -1;
+  P.duckT = P.duck && !P.air ? Math.min(3, P.duckT + 1) : 0;
+
+  if (--nextSpawn <= 0) {
+    if (score > 150 && Math.random() < 0.25) {
+      obstacles.push({ bug: true, x: W, y: BUG_Y, w: 8 * BUG_PX, h: 6 * BUG_PX });
+    } else {
+      const n = Math.random() < 0.3 ? 2 : 1; // ponytail: pair of cacti = same sprite drawn twice
+      obstacles.push({ x: W, y: 0, w: 6 * CPX * n, h: CACTUS.length * CPX, n });
+    }
+    nextSpawn = 70 + Math.random() * 80 - speed * 2;
+  }
+  obstacles.forEach(o => o.x -= speed);
+  obstacles = obstacles.filter(o => o.x + o.w > 0);
+  clouds.forEach(c => { c.x -= speed * 0.2; if (c.x < -60) c.x = W + Math.random() * 200; });
+  planets.forEach(p => { p.x -= speed * 0.03; if (p.x < -p.r * 2) p.x = W + p.r * 2; });
+  bursts.forEach(b => b.t++);
+  bursts = bursts.filter(b => b.t < CONFETTI_Y.length * CONFETTI_FRAME);
+
+  // Hitbox = body + legs (units 11..96 wide, 0..85 tall; ducking drops the top), shrunk a little to be forgiving
+  const pad = 4, top = GROUND - P.h + P.y;
+  const l = P.x + 11 * S + pad, r = P.x + 96 * S - pad, bottom = top + P.h - pad;
+  const t = top + pad + (P.duck && !P.air ? DUCK_BY * S : 0);
+  for (const o of obstacles) {
+    const oBottom = GROUND - o.y, oTop = oBottom - o.h;
+    if (state === 'play' && l < o.x + o.w - pad && r > o.x + pad && bottom > oTop + pad && t < oBottom - pad) {
+      state = 'over';
+      SFX.over();
+      best = Math.max(best, Math.floor(score));
+      localStorage.clawdBest = best;
+    }
+  }
+}
+
+function clawdPose(now) {
+  const p = { bx: 0, by: 0, rot: 0, ex: 0, hy: 0, legH: [25, 25, 25, 25], legRot: [0, 0, 0, 0], legScale: [1, 1, 1, 1], dead: state === 'over', lhy: 0, rhx: 0, flag: -1 };
+  if (state === 'over') {
+    const i = Math.floor(overT / FLAG_FRAME), f = i < 12 ? i : 3 + (i - 12) % 9;
+    p.flag = f; p.rhx = HAND_EXTRA_X[f]; p.bx = SWAY_X[f]; p.lhy = LEFT_HAND_Y[f];
+  } else if (state === 'start') {
+    // Look around: lean left, hold, lean right, hold. Legs nearer the lean bend and stretch more.
+    const l = Math.max(-1, Math.min(1, Math.sin(now * 0.002) * 2.5)), k = Math.abs(l);
+    p.ex = p.rot = p.bx = 3 * l; p.by = -5 * k;
+    for (let i = 0; i < 4; i++) {
+      const j = l < 0 ? i : 3 - i;
+      p.legRot[i] = l * LEAN_ROT[j];
+      p.legScale[i] = 1 + (LEAN_SCALE[j] - 1) * k;
+    }
+  } else if (P.air) {
+    p.legH = [15, 15, 15, 15]; p.hy = -4; // legs tucked (walk frame 3), hands up
+  } else if (P.duckT > 0) {
+    p.by = DUCK_BY * P.duckT / 3; p.hy = 4 * P.duckT / 3; // eases down over 3 frames; hitbox drops instantly
+  } else if (P.landT >= 0) {
+    const o = P.landT <= 3 ? P.landT / 3 : (LAND - P.landT) / 3; // hands overshoot down ~0.05s, then settle
+    p.hy = 6 * o; p.by = 3 * o;
+  } else if (state === 'play') {
+    const pct = (frame % WALK_CYCLE) / WALK_CYCLE * 100, f = WALK_SEQ.find(([, end]) => pct < end)[0];
+    p.legH = [WALK_A[f], WALK_B[f], WALK_A[f], WALK_B[f]];
+  }
+  return p;
+}
+
+function draw(now) {
+  ctx.clearRect(0, 0, W, H);
+  planets.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    if (p.ring) {
+      ctx.strokeStyle = '#8a7a99'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 1.7, p.r * 0.4, -0.3, 0, Math.PI * 2); ctx.stroke();
+    }
+  });
+  ctx.fillStyle = '#ddd';
+  clouds.forEach(c => { ctx.fillRect(c.x, c.y, 46, 8); ctx.fillRect(c.x + 10, c.y - 8, 24, 8); });
+
+  ctx.fillStyle = DARK;
+  ctx.fillRect(0, GROUND, W, 2);
+
+  obstacles.forEach(o => {
+    if (o.bug) drawSprite(BUG[Math.floor(frame / 8) % 2], o.x, GROUND - o.y - o.h, BUG_PX, { X: '#6b4fa0', O: '#ffffff' });
+    else for (let i = 0; i < o.n; i++) drawSprite(CACTUS, o.x + i * 6 * CPX, GROUND - o.h, CPX, { X: '#2f6b45' });
+  });
+
+  const top = GROUND - P.h + P.y;
+  drawClawd(P.x, top, clawdPose(now));
+
+  // Confetti: each 125ms frame scatters wider and thins out while riding the Y offsets up and back down
+  bursts.forEach(b => {
+    if (b.t < 0) return;
+    const f = Math.floor(b.t / CONFETTI_FRAME), alive = b.parts.length * (1 - f / CONFETTI_Y.length);
+    const cx = P.x + (b.dir > 0 ? 107 : 0) * S, cy = top + 40 * S + CONFETTI_Y[f];
+    b.parts.forEach((q, i) => {
+      if (i >= alive) return;
+      ctx.fillStyle = q.c;
+      ctx.fillRect(cx + b.dir * q.a * (20 + 10 * f), cy + q.b * (50 - 4 * f), PX, PX);
+    });
+  });
+
+  ctx.fillStyle = DARK;
+  ctx.font = '16px monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(`HI ${String(best).padStart(5, '0')}  ${String(Math.floor(score)).padStart(5, '0')}`, W - 10, 24);
+
+  if (state !== 'play') {
+    ctx.textAlign = 'center';
+    ctx.font = '22px monospace';
+    ctx.fillText(state === 'over' ? 'G A M E   O V E R' : 'C L A W D   J U M P', W / 2, H / 2 - 20);
+    ctx.font = '14px monospace';
+    ctx.fillText('press space or tap to ' + (state === 'over' ? 'restart' : 'start'), W / 2, H / 2 + 6);
+  }
+}
+
+// Fixed 60fps step so 120Hz displays don't run the game at double speed
+let last = performance.now(), acc = 0;
+function loop(now) {
+  acc = Math.min(acc + now - last, 250); last = now;
+  for (; acc >= STEP; acc -= STEP) if (state === 'play') update(); else if (state === 'over') overT++;
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+reset();
+state = 'start';
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
