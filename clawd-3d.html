@@ -29,7 +29,7 @@
   .hud.on { opacity: 1; }
   .hud-l, .hud-r { transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
   .hud:not(.on) .hud-l { transform: translateX(-30px); } .hud:not(.on) .hud-r { transform: translateX(30px); }
-  #danger { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 14vw 2vw rgba(190, 20, 20, 0.75); }
+  #danger { position: absolute; inset: 0; pointer-events: none; opacity: 0; will-change: opacity; box-shadow: inset 0 0 14vw 2vw rgba(190, 20, 20, 0.75); }
   .hud-l { position: absolute; top: max(20px, env(safe-area-inset-top)); left: 24px; display: grid; gap: 10px; justify-items: start; }
   .hud-r { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 24px; text-align: right; display: grid; justify-items: end; gap: 6px; }
   .chip { font: 700 11px var(--ui); letter-spacing: 0.2em; text-transform: uppercase; padding: 7px 12px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
@@ -410,7 +410,7 @@ const audio = new GameAudio(settings);
 // --- Game logic: same rules and numbers as the 2D game (in its pixel units) ---
 const W = 800, GROUND = 200, STEP = 1000 / 60, S = 0.5, CPX = 6;
 const JUMP_V = 12, G_UP = 0.8, G_DOWN = 1.1, LAND = 6, BUFFER = 12, DUCK_BY = 20;
-const HOLD_G = 0.6, HOLD_FRAMES = 8, FLY_Y = 150; // FLY_Y: bike flight cruising height (px)              // holding jump keeps gravity lighter for 8 frames: tap = 90px hop, hold = ~103px
+const HOLD_G = 0.6, HOLD_FRAMES = 8; // holding jump keeps gravity lighter for 8 frames: tap = 90px hop, hold = ~103px
 const BUG_Y = 30, BUG_PX = 4, CACTUS_W = 6 * CPX, CACTUS_H = 9 * CPX;
 const WALK_A = [25, 20, 15, 15, 10, 10, 10], WALK_B = [10, 10, 10, 15, 15, 20, 25];
 const WALK_SEQ = [[0, 5], [1, 11.67], [2, 21.67], [3, 33.33], [4, 36.67], [5, 46.67], [6, 55],
@@ -849,6 +849,7 @@ function pushBox(x, y, z, hx, hy, hz, col, glow) {
   boxC[i] = x; boxC[i + 1] = y; boxC[i + 2] = z; boxC[i + 3] = col;
   boxH[i] = hx; boxH[i + 1] = hy; boxH[i + 2] = hz; boxH[i + 3] = glow;
 }
+const _rtBox = new THREE.Box3(), _rtC = new THREE.Vector3(), _rtS = new THREE.Vector3();
 function uploadBoxes() {
   scene.updateMatrixWorld();
   rtN = 0;
@@ -867,6 +868,11 @@ function uploadBoxes() {
   for (const b of fx) if (b.life > 0 && b.shadow && rtN < RT_MAX) {
     const k = Math.min(1, b.life / 15), m = Math.max(b.s.x, b.s.y, b.s.z) * k * 0.5;
     pushBox(b.p.x, b.p.y, b.p.z, m, Math.min(b.s.y * k, m), m, b.col, 0);
+  }
+  if (king.g.visible) { // the boss is dozens of cubes: one box for its shadow keeps the per-pixel ray loop short while it's on screen
+    // ponytail: a single box shadows it as a block; split into body + head boxes if that ever looks wrong
+    _rtBox.setFromObject(king.g); _rtBox.getCenter(_rtC); _rtBox.getSize(_rtS);
+    pushBox(_rtC.x, _rtC.y, _rtC.z, _rtS.x / 2, _rtS.y / 2, _rtS.z / 2, king.rtCol, 0);
   }
   RTU.uBoxN.value = rtN;
 }
@@ -1682,12 +1688,12 @@ function spawnPattern() {
     for (let i = 0; i < 7; i++) spawnGem(x + i * 36, 18 + Math.sin(i * 0.9) * 8);
     len = 7 * 36;
   } else if (r < 0.12 + 0.3 * d && lows.length > 1) {                 // two jumps
-    const a = add(pick(lows), x), gap = a.w + speed * (air + 14);
+    const a = add(pick(lows), x), gap = a.w + speed * (air + 26);
     const b = add(pick(lows.filter(k => k !== 'tall')), x + gap);
     if (rand() < 0.5) arc(b);
     len = gap + b.w;
   } else if (r < 0.12 + 0.5 * d && lows.length && highs.length) {     // jump, land, slide
-    const a = add(pick(lows.filter(k => k !== 'tall')), x), gap = a.w + speed * (air + 18);
+    const a = add(pick(lows.filter(k => k !== 'tall')), x), gap = a.w + speed * (air + 30);
     const b = add(pick(highs), x + gap);
     under(b);
     len = gap + b.w;
@@ -1699,7 +1705,7 @@ function spawnPattern() {
     if (rand() < 0.5) (o.overhead ? under : o.high ? () => {} : arc)(o);
     len = o.w;
   }
-  const gap = speed * (air + 22 + rand() * (85 - 45 * d));
+  const gap = speed * (air + 34 + rand() * (85 - 45 * d)); // frames of run-up after landing, so patterns never crowd each other
   const firstBike = !run.bikeGiven && score > 120 && !power; // every run: one guaranteed bike early, so players find it
   if (firstBike || (score > 200 && !power && rand() < 0.08)) {
     const kinds = Object.keys(POWER).filter(k => !(k === 'shield' && run.shield));
@@ -1784,10 +1790,7 @@ function update() {
   if (P.air) {
     const g = P.vy < 0 ? (P.hold && P.holdT < HOLD_FRAMES ? HOLD_G : G_UP) : G_DOWN;
     P.holdT++;
-    if (run.bike > 0 && P.hold && P.holdT > HOLD_FRAMES && !P.duck) { // bike: keep holding jump to fly, easing up to a cruising height
-      P.vy += ((-FLY_Y - P.y) * 0.05 - P.vy) * 0.12;
-      if (frame % 2 === 0) emit({ life: 16, p: _p.set(P.kx * K - 0.2, -P.y * K + 0.05, (rand() - 0.5) * 0.2), v: _v.set(-0.03, -0.05, 0), s: _s.setScalar(0.06), g: 0, drag: 0.9, color: POWER.bike.c }); // thrusters
-    } else P.vy += (g + (P.duck ? 1.5 : 0)) * gravAt(scroll);
+    P.vy += (g + (P.duck ? 1.5 : 0)) * gravAt(scroll); // the bike jumps like Clawd does: it doesn't fly
     P.y += P.vy;
     if (P.y >= 0) land();
   }
@@ -1836,7 +1839,7 @@ function updatePickups(l, r, lo, hi) {
   const cx = P.x + 53.5 * S, cy = (lo + hi) / 2;
   for (const g of gems) {
     g.x -= speed;
-    if ((run.magnet > 0 || run.bike > 0 && P.y < -20) && g.x < cx + 420 && g.x > cx - 60) { // magnet (or flying on the bike) pulls tokens in
+    if (run.magnet > 0 && g.x < cx + 420 && g.x > cx - 60) { // magnet pulls tokens in
       const dx = cx - g.x, dy = cy - g.y, dd = Math.hypot(dx, dy) || 1, v = Math.min(dd, 12 + speed);
       g.x += dx / dd * v; g.y += dy / dd * v;
     }
@@ -1861,7 +1864,7 @@ function collectGem(g) {
 function collectPower() {
   const p = POWER[power.kind];
   if (p.key === 'shield') run.shield = true; else run[p.key] = p.dur;
-  if (p.key === 'bike') { hint('HOLD JUMP TO FLY', 2200); audio.rev(true); trauma = Math.min(1, trauma + 0.3); dust(P.kx * K, 0, 0, 16, 2); }
+  if (p.key === 'bike') { hint('RAM THROUGH ANYTHING', 2200); audio.rev(true); trauma = Math.min(1, trauma + 0.3); dust(P.kx * K, 0, 0, 16, 2); }
   p.group.visible = false;
   popup(p.label + '!', 0, 1.6, 0, true);
   audio.power();
@@ -1873,7 +1876,7 @@ function slowMo(holdMs) { slowA = 1; slowHold = holdMs; } // time drops to ~1/3 
 // boss music + 30-45 s chase (obstacles plus the boss's own attacks) -> it falls: bonus.
 //   Rogue King (isles): slams topple trees and rocks, the road tears open into pits.   Ancient Golem (forest): punches the ground and hurls boulders that land ahead.
 //   Fire Dragon (desert): flies ahead and breathes fire onto the road, leaving burning patches.   Shadow Beast (crystal, rings): teleports around, opens dark zones ahead.
-const bossRig = (col, eye, extra, scale) => { const r = makeRig(col, eye, extra); r.g.scale.setScalar(scale); r.g.rotation.order = 'ZYX'; return r; }; // tilt about world z: falls back along the road in every view
+const bossRig = (col, eye, extra, scale) => { const r = makeRig(col, eye, extra); r.g.scale.setScalar(scale); r.rtCol = packCol(new THREE.Color(col)); r.g.traverse(o => { o.userData.noRT = true; }); r.g.rotation.order = 'ZYX'; return r; }; // tilt about world z: falls back along the road in every view
 const BOSSES = {
   king: { name: 'THE ROGUE KING', r: bossRig(0x2a2233, 0xff2a2a, [[11, 9, 85, 14, 0.02, F + 0.005, 0x111014], // bandit mask
     [16, -12, 75, 12, D * 0.9, 0, 0xf2c14e], [16, -24, 13, 12, 0.22, 0, 0xf2c14e], [47, -26, 13, 14, 0.22, 0, 0xf2c14e], [78, -24, 13, 12, 0.22, 0, 0xf2c14e]], 4) }, // crown
