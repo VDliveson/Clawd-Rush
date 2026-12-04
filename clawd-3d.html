@@ -742,10 +742,16 @@ for (const [chunk, has] of [['lights_fragment_begin', DIR_LIGHT], ['project_vert
   if (!THREE.ShaderChunk[chunk].includes(has)) throw new Error(`three.js ${chunk} chunk changed; ray-tracing patch needs updating`);
 
 // flags: rt (shadows + GI, default on), ground/track (hills, biome colours, reflections), glow (emissive pulse), sway (wind)
+// Crystal shading after ykob's "crystal" sketch (github.com/ykob/sketch-threejs, MIT, (c) 2021 yoichi kobayashi):
+// its hue shift from scrolling fog layers, redone here with two sine layers instead of textures.
+const CRYSTAL_FN = `#ifdef RT_CRYSTAL
+vec3 hueShift(vec3 c, float a) { const vec3 k = vec3(0.57735); float ca = cos(a * 6.2832); return c * ca + cross(k, c) * sin(a * 6.2832) + k * dot(k, c) * (1.0 - ca); }
+#endif
+`;
 function patch(material, flags = {}) {
   const defs = { ...material.defines };
   if (flags.rt !== false) defs.RT_ON = '';
-  for (const f of ['ground', 'track', 'glow', 'sway', 'rim']) if (flags[f]) defs['RT_' + f.toUpperCase()] = '';
+  for (const f of ['ground', 'track', 'glow', 'sway', 'rim', 'crystal']) if (flags[f]) defs['RT_' + f.toUpperCase()] = '';
   material.defines = defs; // defines are part of Three's program cache key, so each variant compiles once and is shared
   material.userData.glow = flags.glow ? 1 : 0;
   material.onBeforeCompile = shader => {
@@ -776,7 +782,7 @@ vRtPos = (modelMatrix * mvPosition).xyz;
 vRtNormal = normalize(mat3(modelMatrix) * rtN);
 mvPosition = viewMatrix * vec4(vRtPos, 1.0);
 gl_Position = projectionMatrix * mvPosition;`);
-    shader.fragmentShader = RT_FRAG + shader.fragmentShader
+    shader.fragmentShader = RT_FRAG + CRYSTAL_FN + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
 float rtGloss = 0.0;
 #if defined(RT_GROUND) || defined(RT_TRACK)
@@ -797,6 +803,13 @@ float rtGloss = 0.0;
   }
 #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef RT_CRYSTAL
+{ // hue drifts as two shimmer layers slide up the crystal at different speeds; faces flare at grazing angles
+  float sh = sin(vRtPos.y * 3.1 + vRtPos.x * 1.7 + uTime * 0.9) + sin(vRtPos.y * -2.3 + vRtPos.z * 2.9 + uTime * 0.5);
+  diffuseColor.rgb = hueShift(diffuseColor.rgb, sh * 0.1);
+  float fr = pow(1.0 - abs(dot(normalize(vRtNormal), normalize(cameraPosition - vRtPos))), 3.0);
+  totalEmissiveRadiance += diffuseColor.rgb * 0.45 * fr; } // on top of RT_GLOW: keep it small or the colour washes to white
+#endif
 #ifdef RT_GLOW
 totalEmissiveRadiance += diffuseColor.rgb * uGlow * (0.75 + 0.25 * sin(uTime * 2.0 + vRtPos.x * 1.3 + vRtPos.y * 2.0));
 #endif
@@ -1417,14 +1430,14 @@ function voxBatch(n, flags) {
   sceneryG.add(m);
   return { m, head: 0, dirty: false };
 }
-const VOX = { rock: voxBatch(4000, {}), leaf: voxBatch(5000, { sway: true }), glow: voxBatch(1500, { glow: true }) };
+const VOX = { rock: voxBatch(4000, {}), leaf: voxBatch(5000, { sway: true }), glow: voxBatch(1500, { glow: true }), crystal: voxBatch(900, { glow: true, crystal: true }) };
 const staticGlow = glowPoints(1400); sceneryG.add(staticGlow);
 let glowHead = 0, glowDirty = false;
 let rtProps = [];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
-// one voxel: bottom-centre at (sd, y, z) in scroll space; o.sway / o.glow pick the batch
+// one voxel: bottom-centre at (sd, y, z) in scroll space; o.crystal / o.sway / o.glow pick the batch
 function vb(sd, y, z, w, h, d, hex, o = {}) {
-  const b = o.glow ? VOX.glow : o.sway ? VOX.leaf : VOX.rock, i = b.head;
+  const b = o.crystal ? VOX.crystal : o.glow ? VOX.glow : o.sway ? VOX.leaf : VOX.rock, i = b.head;
   b.head = (i + 1) % b.m.count; b.dirty = true;
   _c.set(hex).offsetHSL((rand() - 0.5) * 0.02, 0, (rand() - 0.5) * (o.jit ?? 0.06));
   _q.setFromEuler(_e.set(0, o.ry || 0, o.rz || 0));
@@ -1481,7 +1494,7 @@ const PROPS = {
       vb(sd, y - 0.1, z, 0.9 * s, 0.25 * s, 0.7 * s, '#2b2945');
       for (let i = 0; i < n; i++) {
         const w = (0.12 + rand() * 0.16) * s;
-        vb(sd + (rand() - 0.5) * 0.8 * s, y - 0.15, z + (rand() - 0.5) * 0.6 * s, w, (0.4 + rand() * 1.8) * s, w, col, { glow: true, rz: (rand() - 0.5) * 0.9, ry: rand() * 1.5 });
+        vb(sd + (rand() - 0.5) * 0.8 * s, y - 0.15, z + (rand() - 0.5) * 0.6 * s, w, (0.4 + rand() * 1.8) * s, w, col, { glow: true, crystal: true, rz: (rand() - 0.5) * 0.9, ry: rand() * 1.5 });
       }
       gp(sd, y + 0.6 * s, z, col, 2.2 * s);
     } else if (r < 0.85) {
@@ -1534,7 +1547,7 @@ PROPS.rings = (sd, z, y, front, far) => {
     vb(sd, y + lift - 0.1, z, (0.4 + rand() * 0.8) * s, (0.3 + rand() * 0.6) * s, (0.4 + rand() * 0.7) * s, pick(rand() < 0.5 ? ICE : ROCK), { rz: (rand() - 0.5) * 0.8, ry: rand() * 3 });
   } else if (r < 0.7) { // ice crystals
     const n = 2 + rand() * 3 | 0;
-    for (let i = 0; i < n; i++) vb(sd + (rand() - 0.5) * 0.6 * s, y - 0.1, z + (rand() - 0.5) * 0.5 * s, 0.14 * s, (0.5 + rand() * 1.3) * s, 0.14 * s, '#9fe6ff', { glow: true, rz: (rand() - 0.5) * 0.7, ry: rand() * 2 });
+    for (let i = 0; i < n; i++) vb(sd + (rand() - 0.5) * 0.6 * s, y - 0.1, z + (rand() - 0.5) * 0.5 * s, 0.14 * s, (0.5 + rand() * 1.3) * s, 0.14 * s, '#9fe6ff', { glow: true, crystal: true, rz: (rand() - 0.5) * 0.7, ry: rand() * 2 });
     gp(sd, y + 0.5 * s, z, '#9fe6ff', 1.6 * s);
   } else if (r < 0.8 && far > 0.3) { // antenna mast with a red light
     vb(sd, y, z, 0.12, 2.4 * s, 0.12, '#9aa4b0'); vb(sd, y + 2.4 * s, z, 0.18, 0.18, 0.18, '#ff4a4a', { glow: true });
