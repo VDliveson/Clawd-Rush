@@ -152,6 +152,7 @@
   .lb-list li { display: flex; gap: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); font-weight: 700; counter-increment: lb; }
   .lb-list li::before { content: counter(lb); width: 2ch; color: var(--muted); }
   .lb-list li b { margin-left: auto; font-family: var(--mono); }
+  .lb-list li .dev { display: flex; align-items: center; margin-left: -6px; color: var(--muted); } .lb-list li .dev svg { width: 1.1em; height: 1.1em; }
   .lb-list li.me { background: rgba(221, 119, 91, 0.25); }
   .lb-list li.msg { color: var(--muted); counter-increment: none; } .lb-list li.msg::before { content: none; }
   #ask-name { width: 100%; margin: 18px 0 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); color: var(--text); font: 700 16px var(--ui); } /* 16px: smaller makes iOS zoom the page on focus */
@@ -2374,13 +2375,17 @@ async function postBest(force) { // force: send even if this best was posted alr
     el.textContent = `Your best (${best}) is #${d.rank} on the leaderboard.`;
   } catch { el.textContent = 'Leaderboard offline: your best will be posted after a later run.'; }
 }
+const DEVICE_ICON = { // outline icons drawn in the text colour, shown after the name
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>',
+  laptop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/></svg>',
+};
 async function renderLeaders() {
   const list = $('lb-list'), row = (t, cls) => { const li = document.createElement('li'); li.className = cls; li.textContent = t; return li; };
   list.replaceChildren(row('Loading…', 'msg'));
   try {
     const r = await fetch(LEADERBOARD), rows = await r.json();
     if (!r.ok) throw new Error();
-    list.replaceChildren(...(rows.length ? rows.map(x => { const li = row(({ phone: '📱 ', laptop: '💻 ' }[x.device] ?? '') + x.name, x.name === settings.name ? 'me' : ''); const b = document.createElement('b'); b.textContent = x.score; li.append(b); return li; }) : [row('No scores yet. Be the first!', 'msg')]));
+    list.replaceChildren(...(rows.length ? rows.map(x => { const li = row(x.name, x.name === settings.name ? 'me' : ''); const b = document.createElement('b'); b.textContent = x.score; if (DEVICE_ICON[x.device]) { const i = document.createElement('span'); i.className = 'dev'; i.title = x.device; i.innerHTML = DEVICE_ICON[x.device]; li.append(i); } li.append(b); return li; }) : [row('No scores yet. Be the first!', 'msg')]));
   } catch { list.replaceChildren(row('Could not reach the leaderboard. Check your connection.', 'msg')); }
 }
 function pause() { if (state !== 'play') return; state = 'pause'; P.hold = false; ui.show('pause'); }

@@ -44,7 +44,7 @@ Builds from this one on send a private per-device id with each score, so the boa
 
 ## Upgrading to device icons
 
-The board shows 📱 or 💻 next to each name. Do these in order: the new function can't read or save scores until the column exists.
+The board shows a small phone or laptop icon after each name. Do these in order: the new function can't read or save scores until the column exists.
 
 1. In **SQL Editor**, run:
 
