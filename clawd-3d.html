@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Claude Rush</title>
 <style>
   :root {
@@ -13,7 +13,7 @@
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f0c0a; color: var(--text); font-family: var(--ui); -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0f0c0a; color: var(--text); font-family: var(--ui); -webkit-user-select: none; user-select: none; }
   #wrap { position: fixed; inset: 0; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   .vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgba(0, 0, 0, 0.4) 100%); }
@@ -22,6 +22,7 @@
   .bars::before { top: 0; transform: translateY(-100%); }
   .bars::after { bottom: 0; transform: translateY(100%); }
   .bars.on::before, .bars.on::after { transform: none; }
+  @media (pointer: coarse) { .bars { display: none; } } /* phones and tablets: full screen, no cinematic bars */
 
   /* HUD */
   .hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
@@ -153,7 +154,8 @@
   .lb-list li b { margin-left: auto; font-family: var(--mono); }
   .lb-list li.me { background: rgba(221, 119, 91, 0.25); }
   .lb-list li.msg { color: var(--muted); counter-increment: none; } .lb-list li.msg::before { content: none; }
-  .set-row input[type=text] { width: 180px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); color: var(--text); font: 700 14px var(--ui); }
+  #ask-name { width: 100%; margin: 18px 0 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); color: var(--text); font: 700 16px var(--ui); } /* 16px: smaller makes iOS zoom the page on focus */
+  .who { margin-top: 12px; font: 600 12px var(--mono); letter-spacing: 0.1em; color: var(--muted); } .who b { color: var(--clawd2); } .who:empty { display: none; }
   .row-stats .ver { color: var(--muted); font-weight: 600; }
   .ach { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); opacity: 0.5; }
   .ach.got { opacity: 1; background: rgba(221, 119, 91, 0.18); }
@@ -227,6 +229,7 @@
       <div class="kicker">A CLAWD ADVENTURE</div>
       <div class="logo">CLAUDE<br> RUSH</div>
       <p class="tag">Five worlds, one tiny runner. Jump, slide and chain tokens for big multipliers.</p>
+      <div class="who" id="menu-name"></div>
       <div class="btns">
         <button class="btn primary" data-act="play">PLAY <kbd>Space</kbd></button>
         <div class="btn-row"><button class="btn" data-act="wardrobe">WARDROBE</button><button class="btn" data-act="story">STORY <span>▶</span></button></div>
@@ -250,6 +253,14 @@
     </div>
   </section>
 
+  <section class="screen dim" id="name-ask">
+    <div class="panel">
+      <h2>PICK A NAME</h2>
+      <p class="tag">It goes on the leaderboard next to your best score. You can't change it later.</p>
+      <input type="text" id="ask-name" maxlength="16" placeholder="Nickname" autocomplete="off" spellcheck="false">
+      <div class="btns"><button class="btn primary" data-act="name-ok">LET'S GO</button></div>
+    </div>
+  </section>
   <section class="screen dim" id="pause">
     <div class="panel">
       <h2>PAUSED</h2>
@@ -297,7 +308,6 @@
         <select id="set-weather"><option value="auto">Auto (changes per world)</option><option value="clear">Clear</option><option value="rain">Rain</option><option value="dust">Dust storm</option><option value="sparkle">Sparkles</option><option value="snow">Winter snow</option></select></div>
       <div class="set-row"><span>Camera shake</span><input type="range" id="set-shake" min="0" max="1.5" step="0.1"></div>
       <div class="set-row"><span>Show FPS</span><input type="checkbox" id="set-fps"></div>
-      <div class="set-row" id="name-row"><span>Leaderboard name</span><input type="text" id="set-name" maxlength="16" placeholder="Pick a nickname" autocomplete="off" spellcheck="false"></div>
       <p class="note" id="render-info"></p>
       <p class="note" id="set-ver"></p>
       <div class="btns"><button class="btn primary" data-act="back">BACK <kbd>Esc</kbd></button></div>
@@ -380,7 +390,7 @@ const store = {
 };
 const VERSION = '1.0.0'; // bumped by release.sh; also stamped into the Mac and iOS apps
 const LEADERBOARD = 'https://erybygydgzvmfsquoiak.supabase.co/functions/v1/leaderboard'; // Supabase Edge Function in supabase/functions/leaderboard; '' turns online scores off
-const settings = Object.assign({ name: '', postedBest: 0, cam: 1, view: 0, hat: 'none', extra: 'none', face: 'none', facePixel: false, quality: 'auto', weather: 'auto', music: 0.6, sfx: 0.8, shake: 1, fps: false, muted: false }, store.get('clawdRushSettings', {}));
+const settings = Object.assign({ name: '', postedBest: 0, cam: 1, view: window.webkit?.messageHandlers?.orientation ? 1 : 0, hat: 'none', extra: 'none', face: 'none', facePixel: false, quality: 'auto', weather: 'auto', music: 0.6, sfx: 0.8, shake: 1, fps: false, muted: false }, store.get('clawdRushSettings', {}));
 const saveSettings = () => store.set('clawdRushSettings', settings);
 const achieved = store.get('clawdRushAch', {});
 const stats = Object.assign({ runs: 0, recent: [] }, store.get('clawdRushStats', {}));
@@ -1718,7 +1728,7 @@ function startRun() {
 }
 function jump() {
   audio.init(); // browsers only allow audio after a user gesture
-  if (ui.cur === 'settings' || ui.cur === 'achievements' || ui.cur === 'wardrobe') return;
+  if (ui.cur === 'settings' || ui.cur === 'achievements' || ui.cur === 'wardrobe' || ui.cur === 'name-ask') return;
   if (state === 'start' || (state === 'over' && overT > 25)) return startRun();
   if (state !== 'play') return;
   P.hold = true;
@@ -2322,7 +2332,8 @@ function checkAch() { for (const a of ACH) if (!achieved[a.id] && a.test?.()) un
 function showMenu() {
   $('menu-best').textContent = best; $('menu-runs').textContent = stats.runs;
   $('ach-count').textContent = `${Object.keys(achieved).length}/${ACH.length}`;
-  ui.show('menu');
+  $('menu-name').replaceChildren(...(settings.name ? ['PLAYER ', Object.assign(document.createElement('b'), { textContent: settings.name })] : []));
+  ui.show(LEADERBOARD && !settings.name ? 'name-ask' : 'menu'); // first launch: pick a name once; it can't be changed after
   snapAt = performance.now() + 500; // let the menu camera settle first
 }
 function toMenu() {
@@ -2351,7 +2362,7 @@ function showOver() {
 async function postBest() {
   const el = $('over-rank'); el.textContent = '';
   if (!LEADERBOARD) return;
-  if (!settings.name) { el.textContent = 'Pick a leaderboard name in Settings to post your best score.'; return; }
+  if (!settings.name) return;
   if (best <= settings.postedBest) return;
   el.textContent = 'Posting your best score…';
   try {
@@ -2418,6 +2429,7 @@ function renderAch() {
 const ACTIONS = {
   play: startRun, restart: startRun, resume, menu: toMenu, back: closePanel,
   settings: () => openPanel('settings'), achievements: () => openPanel('achievements'), leaders: () => openPanel('leaders'), wardrobe: () => openPanel('wardrobe'),
+  'name-ok': () => { const n = $('ask-name').value.trim(); if (!n) return $('ask-name').focus(); settings.name = n; settings.postedBest = 0; saveSettings(); showMenu(); },
   story: () => startStory(), skip: () => endStory(),
 };
 document.addEventListener('mouseover', e => { const b = e.target.closest?.('.btn, .vcard, .wtile'); if (b && !b.contains(e.relatedTarget)) audio.hover(); });
@@ -2501,11 +2513,11 @@ function updateRenderInfo() {
 }
 function syncSettings() {
   $('set-quality').value = String(settings.quality); $('set-music').value = settings.music; $('set-sfx').value = settings.sfx;
-  $('set-shake').value = settings.shake; $('set-fps').checked = settings.fps; $('set-name').value = settings.name; updateRenderInfo();
+  $('set-shake').value = settings.shake; $('set-fps').checked = settings.fps; updateRenderInfo();
 }
-$('set-name').addEventListener('input', e => { settings.name = e.target.value.trim(); settings.postedBest = 0; saveSettings(); }); // new name: post the best again under it
+$('ask-name').addEventListener('keydown', e => { if (e.key === 'Enter') ACTIONS['name-ok'](); });
 $('menu-ver').textContent = 'v' + VERSION; $('set-ver').textContent = 'Claude Rush v' + VERSION;
-if (!LEADERBOARD) { $('lb-btn').remove(); $('lb-tab').remove(); $('name-row').remove(); }
+if (!LEADERBOARD) { $('lb-btn').remove(); $('lb-tab').remove(); }
 $('set-quality').addEventListener('change', e => { settings.quality = e.target.value === 'auto' ? 'auto' : +e.target.value; saveSettings(); applyQuality(settings.quality === 'auto' ? 2 : settings.quality); });
 for (const k of ['music', 'sfx', 'shake']) $('set-' + k).addEventListener('input', e => { settings[k] = +e.target.value; saveSettings(); audio.applyVolumes(); });
 $('set-fps').addEventListener('change', e => { settings.fps = e.target.checked; saveSettings(); $('fps').style.display = settings.fps ? 'block' : 'none'; });

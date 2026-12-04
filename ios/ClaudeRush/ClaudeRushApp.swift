@@ -31,11 +31,41 @@ struct GameView: UIViewRepresentable {
         web.scrollView.isScrollEnabled = false
         web.scrollView.bounces = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        context.coordinator.web = web
+        web.scrollView.delegate = context.coordinator // the page never scrolls, except to lift a text field above the keyboard
         web.load(URLRequest(url: URL(string: "app://game/clawd-3d.html")!))
         return web
     }
 
     func updateUIView(_ web: WKWebView, context: Context) {}
+
+    func makeCoordinator() -> Pin { Pin() }
+
+    final class Pin: NSObject, UIScrollViewDelegate {
+        private var keyboard = false
+        weak var web: WKWebView?
+        override init() {
+            super.init()
+            let nc = NotificationCenter.default
+            nc.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] note in
+                guard let self, let web = self.web, let kb = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                self.keyboard = true
+                web.evaluateJavaScript("document.activeElement.getBoundingClientRect().bottom") { r, _ in // lift the page just enough to show the field
+                    let lift = max(0, ((r as? Double) ?? 0) + 24 - (web.bounds.height - kb.height))
+                    web.scrollView.contentInset.bottom = lift
+                    web.scrollView.setContentOffset(CGPoint(x: 0, y: lift), animated: true)
+                }
+            }
+            nc.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+                guard let self, let s = self.web?.scrollView else { return }
+                self.keyboard = false
+                s.contentInset = .zero
+                s.contentOffset = .zero // put the page back where it was
+            }
+        }
+        func scrollViewDidScroll(_ s: UIScrollView) { if !keyboard && s.contentOffset != .zero { s.contentOffset = .zero } }
+        func viewForZooming(in s: UIScrollView) -> UIView? { nil }
+    }
 }
 
 /// iPhone orientation follows the camera view the game reports: side view = landscape only, chase / 1st person = portrait only.
@@ -46,7 +76,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 final class Orientation: NSObject, WKScriptMessageHandler {
-    static var allowed: UIInterfaceOrientationMask = .landscape
+    static var allowed: UIInterfaceOrientationMask = .portrait // app opens in portrait; the game asks for landscape when side view is picked
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let want: UIInterfaceOrientationMask = message.body as? String == "portrait" ? .portrait : .landscape
