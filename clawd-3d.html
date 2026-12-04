@@ -143,7 +143,7 @@
   select { background: rgba(255, 255, 255, 0.1); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font: 700 13px var(--ui); }
   select option { color: #222; }
   .note { font-size: 12px; color: var(--muted); margin-top: 14px; line-height: 1.55; }
-  .ach-list { display: grid; gap: 8px; margin-top: 16px; text-align: left; }
+  .ach-list { display: grid; gap: 8px; margin-top: 16px; text-align: left; max-height: 52vh; overflow: auto; }
   .tabs { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
   .tab { flex: 1; padding: 10px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 800 13px var(--ui); letter-spacing: 0.14em; cursor: pointer; }
   .tab.on { background: rgba(255, 255, 255, 0.12); color: var(--text); }
@@ -262,6 +262,14 @@
       <div class="btns"><button class="btn primary" data-act="name-ok">LET'S GO</button><button class="btn" data-act="back" id="ask-back" style="display: none">BACK</button></div>
     </div>
   </section>
+  <section class="screen dim" id="clear-ask">
+    <div class="panel">
+      <h2>CLEAR ALL DATA?</h2>
+      <p class="tag">This removes your score from the online leaderboard and erases your name, best score, stats, achievements, outfit, face and settings on this device. It can't be undone.</p>
+      <p class="note" id="clear-msg"></p>
+      <div class="btns"><button class="btn primary" data-act="back">CANCEL <kbd>Esc</kbd></button><button class="btn" data-act="clear-ok">YES, CLEAR EVERYTHING</button></div>
+    </div>
+  </section>
   <section class="screen dim" id="pause">
     <div class="panel">
       <h2>PAUSED</h2>
@@ -311,7 +319,7 @@
       <div class="set-row"><span>Show FPS</span><input type="checkbox" id="set-fps"></div>
       <p class="note" id="render-info"></p>
       <p class="note" id="set-ver"></p>
-      <div class="btns"><button class="btn primary" data-act="back">BACK <kbd>Esc</kbd></button></div>
+      <div class="btns"><button class="btn primary" data-act="back">BACK <kbd>Esc</kbd></button><button class="btn" data-act="clear">CLEAR ALL DATA</button></div>
     </div>
   </section>
 
@@ -2438,6 +2446,16 @@ const ACTIONS = {
   'name-ok': () => { const n = $('ask-name').value.trim(); if (!n) return $('ask-name').focus(); settings.name = n; saveSettings(); postBest(true); showMenu(); }, // the board renames this player's row
   rename: () => { $('ask-name').value = settings.name; $('ask-back').style.display = ''; openPanel('name-ask'); },
   story: () => startStory(), skip: () => endStory(),
+  clear: () => { $('clear-msg').textContent = ''; openPanel('clear-ask'); },
+  'clear-ok': async () => { // server row first: once the local id is gone, that row could never be removed
+    if (LEADERBOARD && settings.player) {
+      $('clear-msg').textContent = 'Removing your leaderboard score…';
+      try { const r = await fetch(LEADERBOARD, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ player: settings.player }) }); if (!r.ok) throw new Error(); }
+      catch { $('clear-msg').textContent = "Couldn't reach the leaderboard, so nothing was cleared. Try again when you're online."; return; }
+    }
+    try { localStorage.clear(); } catch {} // only this game's data: storage is per site
+    location.reload();
+  },
 };
 document.addEventListener('mouseover', e => { const b = e.target.closest?.('.btn, .vcard, .wtile'); if (b && !b.contains(e.relatedTarget)) audio.hover(); });
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => { audio.init(); audio.click(); ACTIONS[b.dataset.act](); e.currentTarget.blur(); }));

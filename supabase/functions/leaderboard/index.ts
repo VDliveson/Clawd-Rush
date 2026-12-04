@@ -2,12 +2,13 @@
 //   GET  -> top 20 scores
 //   POST {player, name, score, version, device} -> one row per player (a private id the game makes per device):
 //        saves the score and the name, so posting again with a new name renames the row. Returns {rank}.
+//   DELETE {player} -> removes that player's row (Settings > Clear all data). Rows from builds without player ids can't be removed this way.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set by Supabase inside the function; no key or password ships with the game.
 // ponytail: scores are trusted from the client and there is no rate limit; add a per-IP limit (or signed runs) if it gets abused.
 // The game only ever sends its best, so the upsert never lowers a score in practice; guard it in SQL if other clients appear.
 const DB = `${Deno.env.get('SUPABASE_URL')}/rest/v1`;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' };
 
 const db = (path: string, init: RequestInit = {}) =>
   fetch(`${DB}/${path}`, { ...init, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...init.headers } });
@@ -28,7 +29,7 @@ Deno.serve(async (req) => {
     const rows = await board();
     return rows ? json(rows.slice(0, 20)) : json({ error: 'read failed' }, 502);
   }
-  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  if (req.method !== 'POST' && req.method !== 'DELETE') return json({ error: 'method not allowed' }, 405);
 
   const b = await req.json().catch(() => null);
   const name = String(b?.name ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 16);
@@ -36,6 +37,11 @@ Deno.serve(async (req) => {
   const version = String(b?.version ?? '').slice(0, 20);
   const device = ['phone', 'laptop'].includes(b?.device) ? b.device : null; // shown as an icon; old builds send none
   const player = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(b?.player) ? b.player : null; // old builds send none
+  if (req.method === 'DELETE') { // the id is private to the device, so only that device can remove its row
+    if (!player) return json({ error: 'bad player' }, 400);
+    const del = await db(`scores?player=eq.${player}`, { method: 'DELETE' });
+    return del.ok ? json({ ok: true }) : json({ error: 'delete failed' }, 502);
+  }
   if (!name || !Number.isInteger(score) || score < 1 || score > 1_000_000) return json({ error: 'bad name or score' }, 400);
 
   const ins = player

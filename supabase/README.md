@@ -69,5 +69,6 @@ The game's URL is the `LEADERBOARD` constant in `clawd-3d.html`. Set it to `''` 
 ## Notes
 
 - **What's sent:** the nickname the player types, their best score, the app version, whether it's a phone or a laptop, and a random id the game makes on each device (never shown on the board). Nothing else.
+- **Clear all data:** Settings > Clear all data deletes that device's row (matched by its private id) through the function, then wipes the game's saved data on the device. Needs the function deployed from this version, or the game says it couldn't reach the leaderboard and clears nothing. Rows from builds before player ids can only be deleted in the SQL Editor.
 - **What's public:** anyone with the URL can read the top 20 and post a score.
 - **Not built in:** there is no anti-cheat and no rate limit (see the `ponytail:` note in `functions/leaderboard/index.ts`).
