@@ -397,7 +397,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-const VERSION = '1.0.0'; // bumped by release.sh; also stamped into the Mac and iOS apps
+const VERSION = '1.1.0'; // bumped by release.sh; also stamped into the Mac and iOS apps
 const LEADERBOARD = 'https://erybygydgzvmfsquoiak.supabase.co/functions/v1/leaderboard'; // Supabase Edge Function in supabase/functions/leaderboard; '' turns online scores off
 const BOARD = 4; // bump after clearing the scores table (or adding a column), so every device reposts its best on its next game over
 const settings = Object.assign({ name: '', postedBest: 0, board: 0, cam: 1, view: window.webkit?.messageHandlers?.orientation ? 1 : 0, hat: 'none', extra: 'none', face: 'none', facePixel: false, quality: 'auto', weather: 'auto', music: 0.6, sfx: 0.8, shake: 1, fps: false, muted: false }, store.get('clawdRushSettings', {}));
